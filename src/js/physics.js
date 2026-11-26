@@ -41,6 +41,14 @@ export class PhysicsEngine {
     return ball;
   }
 
+  setBallProps(ballIndex, { mass, friction, restitution, damping }) {
+    const { rigidBody, collider } = this.bodies[ballIndex];
+    collider.setDensity(mass);
+    collider.setFriction(friction);
+    collider.setRestitution(restitution);
+    rigidBody.setLinearDamping(damping);
+  }
+
   // Adds velocity (px/s) regardless of mass
   applyVelocity(ballIndex, vx, vy) {
     if (ballIndex < 0 || ballIndex >= this.bodies.length) return;

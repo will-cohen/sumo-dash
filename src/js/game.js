@@ -2,6 +2,7 @@ import { Controller } from "stimulus";
 import { PhysicsEngine } from "./physics.js";
 import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
+import { params, mountTuningPanel } from "./tuning.js";
 
 export default class GameController extends Controller {
   async connect() {
@@ -12,6 +13,7 @@ export default class GameController extends Controller {
     this.physics = new PhysicsEngine();
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
+    mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
 
     await this.physics.init();
     this.updateStatus("Initializing game...");
@@ -28,31 +30,27 @@ export default class GameController extends Controller {
   }
 
   setupGame() {
-    // Player ball (ball 0) at left side
-    this.playerBall = this.physics.createBall(-80, 0, 15, 1, {
-      friction: 0.3,
-      restitution: 0.6,
-    });
-
-    // Opponent ball (ball 1) at right side, initially stationary
-    this.opponentBall = this.physics.createBall(80, 0, 15, 1, {
-      friction: 0.3,
-      restitution: 0.6,
-    });
+    this.physics.createBall(-80, 0, 15); // player (ball 0)
+    this.physics.createBall(80, 0, 15); // opponent (ball 1)
+    this.applyPhysicsParams();
 
     this.gameState = "playing"; // playing, gameOver
     this.winner = null;
     this.dashCooldown = 0;
     this.charge = 0; // frames Space has been held
-    this.maxCharge = 60; // 1s at 60 FPS for full power
-    this.minDashSpeed = 100;
-    this.maxDashSpeed = 500;
     this.strike = null; // active forward stroke after release
-    this.strikeFrames = 5; // ~80ms for the cue to reach the ball
+  }
+
+  applyPhysicsParams() {
+    const { friction, restitution, damping, playerMass, opponentMass, arenaRadius } = params;
+    [playerMass, opponentMass].forEach((mass, i) =>
+      this.physics.setBallProps(i, { mass, friction, restitution, damping }),
+    );
+    this.physics.arenaRadius = arenaRadius;
   }
 
   chargeRatio() {
-    return this.charge / this.maxCharge;
+    return Math.min(this.charge / params.maxCharge, 1);
   }
 
   start() {
@@ -98,21 +96,22 @@ export default class GameController extends Controller {
       this.physics.applyVelocity(0, dir.x * speed, dir.y * speed);
       this.strike = null;
       this.charge = 0;
-      this.dashCooldown = 15; // 250ms at 60 FPS
+      this.dashCooldown = params.cooldown;
     } else if (this.input.isDashPressed()) {
-      this.charge = Math.min(this.charge + 1, this.maxCharge);
+      this.charge = Math.min(this.charge + 1, params.maxCharge);
     } else if (this.charge > 0) {
       // Release: lock aim and start the forward stroke
       const { x, y } = this.physics.getBallState(0);
-      const speed = this.minDashSpeed + (this.maxDashSpeed - this.minDashSpeed) * this.chargeRatio();
-      this.strike = { dir: this.input.getAimDirection(x, y), speed, frames: this.strikeFrames };
+      const { minDashSpeed: lo, maxDashSpeed: hi, strikeFrames } = params;
+      const speed = lo + (hi - lo) * this.chargeRatio();
+      this.strike = { dir: this.input.getAimDirection(x, y), speed, frames: strikeFrames, total: strikeFrames };
     }
   }
 
   // Gap between cue tip and ball: pulls back with charge, closes during the strike
   cueOffset() {
     const pull = 4 + 40 * this.chargeRatio();
-    return this.strike ? pull * ((this.strike.frames - 1) / this.strikeFrames) : pull;
+    return this.strike ? pull * ((this.strike.frames - 1) / this.strike.total) : pull;
   }
 
   checkWinCondition() {
