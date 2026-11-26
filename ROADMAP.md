@@ -18,6 +18,100 @@
 
 ---
 
+## Phase 0: Repository Setup (Hours 1–2)
+
+**Goal**: Establish the monorepo structure, tooling, and documentation. Create the foundation for rapid development.
+
+### 0.1 Directory Structure
+```
+sumo-dash/
+├── src/
+│   ├── index.html          # Game shell & landing page
+│   ├── styles/
+│   │   └── main.css        # Layout, arena, UI styles
+│   ├── js/
+│   │   ├── game.js         # Main game controller
+│   │   ├── physics.js      # Rapier integration
+│   │   ├── input.js        # Stimulus controllers for input
+│   │   ├── network.js      # CRDT sync layer (from Planning Poker)
+│   │   └── ui.js           # UI state management
+│   └── assets/
+│       └── (particle effects, sounds—added in Phase 4)
+├── dist/                   # 11ty build output (generated)
+├── Dockerfile              # Node.js + build tools
+├── docker-compose.yml      # Services (dev, build)
+├── Makefile                # Task interface (make dev, make build, etc.)
+├── .eleventy.js            # 11ty config
+├── package.json            # Dependencies (Rapier, 11ty, Stimulus)
+├── README.md               # Explainer, setup, dev workflow
+├── ROADMAP.md              # This file
+├── CLAUDE.md               # Project instructions
+└── adr/
+    ├── 000-project-ethos.md
+    ├── 001-developer-experience.md
+    └── 002-technology-choices.md
+```
+
+**Acceptance criteria:**
+- Directories exist and are properly named.
+- No IDE/build artifacts in source control.
+
+### 0.2 Docker & Makefile
+- **Dockerfile**: Node.js image, pnpm for workspace management, build tools for 11ty and WASM bundling.
+- **docker-compose.yml**: Two services:
+  - `dev`: Mounts src/, runs 11ty in watch mode, serves dist/ on http://localhost:8080
+  - `build`: One-off build for CI/deployment
+- **Makefile**:
+  - `make setup`: Build Docker image
+  - `make dev`: Start dev server (hot-reload)
+  - `make build`: Production build
+  - `make test`: Run any tests (initially empty, placeholder)
+  - `make clean`: Remove dist/ and build artifacts
+
+**Acceptance criteria:**
+- `make setup` succeeds without errors.
+- `make dev` starts a server and serves content on localhost:8080.
+- `make build` generates static output in dist/.
+
+### 0.3 11ty Configuration
+- **Input**: src/index.html, src/styles/, src/js/
+- **Output**: dist/ with same structure
+- **Passthrough copy**: JS files and assets copied as-is (no transformation).
+- **CSS**: Minified in production build.
+- **Dev server**: Hot-reload on file changes.
+
+**Acceptance criteria:**
+- 11ty builds without errors.
+- Dist contains index.html and assets.
+- Changes to src/ trigger rebuild within 2 seconds.
+
+### 0.4 README
+- **What is Sumo Dash**: One-paragraph explainer.
+- **Quick start**: `make setup && make dev`
+- **Project structure**: Brief overview of src/, dist/, Docker setup.
+- **Development workflow**: Edit src/, 11ty rebuilds, browser reloads.
+- **Deployment**: Steps to deploy dist/ to Vercel/Netlify.
+
+**Acceptance criteria:**
+- README is complete and accurate.
+- A new developer can follow quick start and have a working dev server.
+
+### 0.5 Stub Files
+- **src/index.html**: Basic HTML structure, game canvas, Stimulus data attributes.
+- **src/js/game.js**: Empty Game controller, placeholder methods.
+- **src/js/physics.js**: Empty Rapier integration, placeholder.
+- **src/js/input.js**: Empty Stimulus controllers, placeholders.
+- **src/js/network.js**: Empty CRDT sync stub (reference Planning Poker layer).
+- **src/styles/main.css**: Basic layout, canvas styling, placeholder for game UI.
+- **package.json**: Dependencies (rapier, stimulus, 11ty).
+
+**Acceptance criteria:**
+- Stub files are in place and properly imported.
+- No console errors when loading index.html in dev server.
+- Game canvas is visible and renders a placeholder (e.g., "Game loading…").
+
+---
+
 ## Phase 1: Core Physics & Solo Gameplay (Day 1)
 
 **Goal**: Get a single-player physics simulation working. Prove the core loop is fun before adding complexity.

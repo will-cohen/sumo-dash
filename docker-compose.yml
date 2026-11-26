@@ -1,0 +1,24 @@
+version: "3.9"
+
+services:
+  dev:
+    build: .
+    volumes:
+      - ./src:/app/src
+      - ./dist:/app/dist
+    ports:
+      - "8080:8080"
+    command: npx @11ty/eleventy --serve --input=src --output=dist
+
+  build:
+    build: .
+    volumes:
+      - ./src:/app/src
+      - ./dist:/app/dist
+    command: npx @11ty/eleventy --input=src --output=dist
+
+  test:
+    build: .
+    volumes:
+      - ./src:/app/src
+    command: echo "No tests yet"
