@@ -1,15 +1,179 @@
 import { Controller } from "stimulus";
+import { PhysicsEngine } from "./physics.js";
+import { CanvasRenderer } from "./renderer.js";
+import { InputHandler } from "./input.js";
 
-export default class extends Controller {
-  connect() {
-    console.log("Game controller connected");
+export default class GameController extends Controller {
+  async connect() {
     this.canvas = this.element.querySelector("#gameCanvas");
-    this.ctx = this.canvas.getContext("2d");
-    this.updateStatus("Ready for Phase 1 implementation");
+    this.statusEl = this.element.querySelector(".status");
+
+    // Initialize systems
+    this.physics = new PhysicsEngine();
+    this.renderer = new CanvasRenderer("gameCanvas");
+    this.input = new InputHandler(this.canvas);
+
+    await this.physics.init();
+    this.updateStatus("Initializing game...");
+
+    this.setupGame();
+    this.updateStatus("Ready! Move mouse to aim, Space to dash");
+    this.start();
+  }
+
+  setupGame() {
+    // Player ball (ball 0) at left side
+    this.playerBall = this.physics.createBall(-80, 0, 15, 1, {
+      friction: 0.3,
+      restitution: 0.6,
+    });
+
+    // Opponent ball (ball 1) at right side, initially stationary
+    this.opponentBall = this.physics.createBall(80, 0, 15, 1, {
+      friction: 0.3,
+      restitution: 0.6,
+    });
+
+    this.gameState = "playing"; // playing, gameOver
+    this.winner = null;
+    this.dashCooldown = 0;
+    this.charge = 0; // frames Space has been held
+    this.maxCharge = 60; // 1s at 60 FPS for full power
+    this.minDashSpeed = 100;
+    this.maxDashSpeed = 500;
+    this.strike = null; // active forward stroke after release
+    this.strikeFrames = 5; // ~80ms for the cue to reach the ball
+  }
+
+  chargeRatio() {
+    return this.charge / this.maxCharge;
+  }
+
+  start() {
+    this.lastTime = performance.now();
+    this.gameLoop = requestAnimationFrame(() => this.update());
+  }
+
+  update() {
+    const now = performance.now();
+    const deltaTime = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+
+    // Check game state
+    if (this.gameState === "playing") {
+      this.updatePhysics();
+      this.handleInput();
+      this.checkWinCondition();
+    }
+
+    this.render();
+
+    this.gameLoop = requestAnimationFrame(() => this.update());
+  }
+
+  updatePhysics() {
+    this.physics.step();
+
+    // Dash cooldown
+    if (this.dashCooldown > 0) {
+      this.dashCooldown--;
+    }
+  }
+
+  handleInput() {
+    if (this.dashCooldown > 0) return;
+
+    if (this.strike) {
+      // Cue travels forward; impart delta-v when the tip reaches the ball
+      if (--this.strike.frames > 0) return;
+      const { dir, speed } = this.strike;
+      this.physics.applyVelocity(0, dir.x * speed, dir.y * speed);
+      this.strike = null;
+      this.charge = 0;
+      this.dashCooldown = 15; // 250ms at 60 FPS
+    } else if (this.input.isDashPressed()) {
+      this.charge = Math.min(this.charge + 1, this.maxCharge);
+    } else if (this.charge > 0) {
+      // Release: lock aim and start the forward stroke
+      const { x, y } = this.physics.getBallState(0);
+      const speed = this.minDashSpeed + (this.maxDashSpeed - this.minDashSpeed) * this.chargeRatio();
+      this.strike = { dir: this.input.getAimDirection(x, y), speed, frames: this.strikeFrames };
+    }
+  }
+
+  // Gap between cue tip and ball: pulls back with charge, closes during the strike
+  cueOffset() {
+    const pull = 4 + 40 * this.chargeRatio();
+    return this.strike ? pull * ((this.strike.frames - 1) / this.strikeFrames) : pull;
+  }
+
+  checkWinCondition() {
+    // Check if either ball left arena
+    if (this.physics.checkBallOutOfBounds(0)) {
+      this.gameState = "gameOver";
+      this.winner = "opponent";
+      this.updateStatus("Opponent wins! You were pushed out!");
+      return;
+    }
+
+    if (this.physics.checkBallOutOfBounds(1)) {
+      this.gameState = "gameOver";
+      this.winner = "player";
+      this.updateStatus("You win! Opponent was pushed out!");
+      return;
+    }
+  }
+
+  render() {
+    // Clear canvas
+    this.renderer.clear();
+
+    // Draw game elements
+    const arenaRadius = this.physics.getArenaRadius();
+    this.renderer.drawArena(arenaRadius);
+
+    // Draw balls
+    const p1State = this.physics.getBallState(0);
+    const p2State = this.physics.getBallState(1);
+
+    this.renderer.drawBall(p1State.x, p1State.y, p1State.radius, "#e94560");
+    this.renderer.drawBall(p2State.x, p2State.y, p2State.radius, "#16c784");
+
+    // Draw aiming reticle (from player ball toward mouse)
+    const mousePos = this.input.getMousePos();
+    if (this.gameState === "playing") {
+      this.renderer.drawReticle(mousePos.x, mousePos.y);
+
+      // Pool cue behind the player, opposite the aim
+      const dir = this.strike?.dir ?? this.input.getAimDirection(p1State.x, p1State.y);
+      const tip = p1State.radius + this.cueOffset();
+      const len = 20;
+      this.renderer.drawLine(
+        p1State.x - dir.x * tip,
+        p1State.y - dir.y * tip,
+        p1State.x - dir.x * (tip + len),
+        p1State.y - dir.y * (tip + len),
+        this.chargeRatio() >= 1 ? "#ffd166" : "#00d4ff",
+        20,
+      );
+    }
+
+    // Draw HUD
+    const fps = this.renderer.frame();
+    const hud = `FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
+    this.renderer.drawHUD(hud);
   }
 
   updateStatus(message) {
-    const statusEl = document.querySelector(".status");
-    if (statusEl) statusEl.textContent = message;
+    if (this.statusEl) {
+      this.statusEl.textContent = message;
+    }
+  }
+
+  disconnect() {
+    if (this.gameLoop) {
+      cancelAnimationFrame(this.gameLoop);
+    }
+    this.physics.reset();
   }
 }

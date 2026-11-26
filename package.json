@@ -6,16 +6,19 @@
   "scripts": {
     "dev": "eleventy --serve --input=src --output=dist",
     "build": "eleventy --input=src --output=dist",
+    "bundle": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm",
+    "bundle:watch": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm --watch=forever",
     "test": "echo 'No tests yet'"
   },
   "dependencies": {
     "@11ty/eleventy": "^3.0.0",
     "stimulus": "^3.2.2",
-    "rapier2d": "^0.20.0",
+    "@dimforge/rapier2d-compat": "^0.14.0",
     "tailwindcss": "^3.4.1",
     "daisyui": "^4.4.19"
   },
   "devDependencies": {
+    "esbuild": "^0.21.0",
     "postcss": "^8.4.32",
     "autoprefixer": "^10.4.17"
   },

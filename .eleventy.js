@@ -1,8 +1,8 @@
-module.exports = function (eleventyConfig) {
-  // Pass through JS, CSS, and assets
+export default function (eleventyConfig) {
+  // Pass through JS (bundled output), CSS, and assets
   eleventyConfig.addPassthroughCopy("src/js");
+  eleventyConfig.addPassthroughCopy("src/styles");
   eleventyConfig.addPassthroughCopy("src/assets");
-  eleventyConfig.addPassthroughCopy("src/styles/main.css");
 
   return {
     dir: {
@@ -11,4 +11,7 @@ module.exports = function (eleventyConfig) {
     },
     templateFormats: ["html", "njk"],
   };
-};
+}
+
+
+

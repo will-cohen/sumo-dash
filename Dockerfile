@@ -5,20 +5,22 @@ WORKDIR /app
 # Enable corepack and use pnpm
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
-# Install dependencies
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || pnpm install
+# Copy package.json and .npmrc first
+COPY package.json .npmrc ./
 
-# Copy source and config files
+# Install dependencies (allow build scripts for esbuild)
+RUN pnpm install --allow-build=esbuild
+
+# Copy remaining source and config files
 COPY src ./src
 COPY .eleventy.js ./
 COPY postcss.config.js ./
 COPY tailwind.config.js ./
 
-# Create dist directory
-RUN mkdir -p dist/styles
+# Create dist directory for build output
+RUN mkdir -p dist/js dist/styles
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "npx tailwindcss -i src/styles/main.css -o dist/styles/main.css && npx @11ty/eleventy --serve --input=src --output=dist"]
+CMD ["sh", "-c", "mkdir -p dist/js && npx tailwindcss -i src/styles/main.css -o dist/styles/main.css && pnpm bundle && npx @11ty/eleventy --serve --input=src --output=dist"]
 

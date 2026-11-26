@@ -2,7 +2,7 @@
 
 A real-time multiplayer physics-based competitive game. Two players battle in an arena, using mouse aiming and dash mechanics to push their opponent out of bounds.
 
-**Status**: ✅ Phase 0 complete. Ready for Phase 1 (core physics & solo gameplay).
+**Status**: ✅ Phase 1 complete. Core physics and solo gameplay working. Next: Phase 2 (input tuning & feel calibration).
 
 ## Quick Start
 
