@@ -8,17 +8,22 @@ services:
       - ./dist:/app/dist
     ports:
       - "8080:8080"
-    command: npx @11ty/eleventy --serve --input=src --output=dist
+    command: >
+      sh -c "
+      npx tailwindcss -i src/styles/main.css -o dist/styles/main.css --watch &
+      npx @11ty/eleventy --serve --input=src --output=dist
+      "
 
   build:
     build: .
     volumes:
       - ./src:/app/src
       - ./dist:/app/dist
-    command: npx @11ty/eleventy --input=src --output=dist
+    command: sh -c "npx tailwindcss -i src/styles/main.css -o dist/styles/main.css"
 
   test:
     build: .
     volumes:
       - ./src:/app/src
     command: echo "No tests yet"
+

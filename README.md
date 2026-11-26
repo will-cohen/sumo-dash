@@ -38,8 +38,9 @@ package.json      # Dependencies
 ## Development Workflow
 
 1. **Edit source files** in `src/` (HTML, CSS, JS)
-2. **11ty rebuilds** automatically (watches src/)
-3. **Browser reloads** automatically (port 8080)
+2. **Tailwind CLI watches** src/styles/main.css and generates dist/styles/main.css
+3. **11ty watches** src/*.html and generates dist/*.html
+4. **Browser reloads** automatically (port 8080)
 
 No manual build step needed. Changes are live in <2 seconds.
 
