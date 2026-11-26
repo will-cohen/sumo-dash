@@ -39,6 +39,7 @@ export default class GameController extends Controller {
     this.dashCooldown = 0;
     this.charge = 0; // frames Space has been held
     this.strike = null; // active forward stroke after release
+    this.cueAlpha = 1;
   }
 
   applyPhysicsParams() {
@@ -93,6 +94,8 @@ export default class GameController extends Controller {
       // Cue accelerates from rest; impart its final speed on contact
       if (++this.strike.t < this.strike.total) return;
       const { dir, speed } = this.strike;
+      const { x, y } = this.physics.getBallState(0);
+      this.hit = { x, y, dir }; // cue stays here while fading out
       this.physics.applyVelocity(0, dir.x * speed, dir.y * speed);
       this.strike = null;
       this.charge = 0;
@@ -159,18 +162,24 @@ export default class GameController extends Controller {
       this.renderer.drawReticle(mousePos.x, mousePos.y);
     }
 
-    // Pool cue behind the player, opposite the aim; hidden during cooldown
-    if (this.gameState === "playing" && this.dashCooldown === 0) {
-      const dir = this.strike?.dir ?? this.input.getAimDirection(p1State.x, p1State.y);
-      const tip = p1State.radius + this.cueOffset();
+    // Pool cue behind the player, opposite the aim; fades out during cooldown
+    const step = 1 / params.cueFade;
+    this.cueAlpha += this.dashCooldown === 0 ? step : -step;
+    this.cueAlpha = Math.min(Math.max(this.cueAlpha, 0), 1);
+    if (this.gameState === "playing" && this.cueAlpha > 0) {
+      const hit = this.dashCooldown > 0 && this.hit;
+      const { x, y } = hit || p1State;
+      const dir = hit?.dir ?? this.strike?.dir ?? this.input.getAimDirection(x, y);
+      const tip = p1State.radius + (hit ? 0 : this.cueOffset());
       const len = 20;
       this.renderer.drawLine(
-        p1State.x - dir.x * tip,
-        p1State.y - dir.y * tip,
-        p1State.x - dir.x * (tip + len),
-        p1State.y - dir.y * (tip + len),
+        x - dir.x * tip,
+        y - dir.y * tip,
+        x - dir.x * (tip + len),
+        y - dir.y * (tip + len),
         this.chargeRatio() >= 1 ? "#ffd166" : "#00d4ff",
         20,
+        this.cueAlpha,
       );
     }
 

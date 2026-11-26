@@ -64,13 +64,15 @@ export class CanvasRenderer {
     this.ctx.fill();
   }
 
-  drawLine(x1, y1, x2, y2, color = "#00d4ff", width = 3) {
+  drawLine(x1, y1, x2, y2, color = "#00d4ff", width = 3, alpha = 1) {
+    this.ctx.globalAlpha = alpha;
     this.ctx.strokeStyle = color;
     this.ctx.lineWidth = width;
     this.ctx.beginPath();
     this.ctx.moveTo(this.centerX + x1, this.centerY + y1);
     this.ctx.lineTo(this.centerX + x2, this.centerY + y2);
     this.ctx.stroke();
+    this.ctx.globalAlpha = 1;
   }
 
   drawHUD(text) {

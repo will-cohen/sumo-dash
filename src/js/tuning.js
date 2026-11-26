@@ -7,6 +7,7 @@ const SCHEMA = {
     maxCharge: [60, 1, 180, 1], // frames to full power
     maxPull: [40, 0, 150, 1], // cue pull-back at full charge (px)
     cooldown: [15, 0, 120, 1], // frames
+    cueFade: [8, 1, 60, 1], // frames to fade cue in/out
   },
   Physics: {
     damping: [1.5, 0, 10, 0.1], // floor drag
