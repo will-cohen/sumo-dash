@@ -157,8 +157,10 @@ export default class GameController extends Controller {
     const mousePos = this.input.getMousePos();
     if (this.gameState === "playing") {
       this.renderer.drawReticle(mousePos.x, mousePos.y);
+    }
 
-      // Pool cue behind the player, opposite the aim
+    // Pool cue behind the player, opposite the aim; hidden during cooldown
+    if (this.gameState === "playing" && this.dashCooldown === 0) {
       const dir = this.strike?.dir ?? this.input.getAimDirection(p1State.x, p1State.y);
       const tip = p1State.radius + this.cueOffset();
       const len = 20;
