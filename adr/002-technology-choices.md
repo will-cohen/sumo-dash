@@ -46,10 +46,20 @@ Sumo Dash is a real-time multiplayer physics game that must run deterministicall
 - **Why not Three.js/Babylon**: Overkill for 2D top-down view. Canvas is simpler and faster.
 - **Trade-off**: Manual animation loops and drawing. Offset by simplicity and performance.
 
-### 6. No Build Step (Dev Workflow)
+### 6. Tailwind CSS + daisyUI for Styling
+- **Why Tailwind**: Utility-first CSS. Keeps styles co-located with HTML. No CSS-in-JS overhead.
+- **Why daisyUI**: Pre-built components (buttons, modals, cards) on top of Tailwind. Accelerates UI development.
+- **Trade-off**: Tailwind build adds a processing step (JIT compilation to CSS). Offset by rapid component dev and no context-switching to separate CSS files.
+
+**Usage:**
+- Apply Tailwind classes to HTML elements (e.g., `class="flex items-center justify-center"`).
+- Use daisyUI components for modals, buttons, inputs (e.g., `<button class="btn btn-primary">`).
+- 11ty pipeline runs PostCSS with Tailwind, outputs optimized CSS to dist/.
+
+### 7. No Build Step (Dev Workflow)
 - **Goal**: Import modules from CDN or bundled WASM files. Avoid npm/webpack for fast iteration.
-- **Reality**: Rapier WASM needs bundling. Use 11ty to handle build output.
-- **Dev loop**: Edit HTML/JS in src/, 11ty rebuilds and outputs to dist/, browser hot-reloads.
+- **Reality**: Rapier WASM and Tailwind CSS need bundling. Use 11ty + PostCSS to handle build output.
+- **Dev loop**: Edit HTML/JS in src/, 11ty rebuilds CSS and templates, outputs to dist/, browser hot-reloads.
 
 ## Consequences
 

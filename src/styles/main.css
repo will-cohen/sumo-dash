@@ -1,50 +1,24 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Game-specific canvas styling */
+canvas#gameCanvas {
+  @apply block bg-gradient-to-br from-slate-900 to-slate-950 border-2 border-blue-800 cursor-crosshair shadow-2xl;
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: #1a1a1a;
-  color: #fff;
-  overflow: hidden;
-}
-
-#app {
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-#gameCanvas {
-  display: block;
-  background: linear-gradient(135deg, #2a2a3e 0%, #1a1a2e 100%);
-  border: 2px solid #0f3460;
-  cursor: crosshair;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
-}
-
+/* HUD overlay */
 .hud {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  font-size: 16px;
-  color: #0f3460;
+  @apply absolute top-5 left-5 text-sm text-blue-500;
 }
 
 .status {
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  @apply font-semibold tracking-wide;
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    @apply !duration-0 !transition-none;
   }
 }
+
