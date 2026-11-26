@@ -1,129 +1,183 @@
 # Sumo Dash Roadmap
 
-## Current State (MVP)
+## Current State
 
-✅ **Core gameplay is playable:**
-- Physics engine (Rapier 2D)
-- Player input (mouse aiming, space-bar dash)
-- Real-time network sync (CRDT via Planning Poker architecture)
-- Two-player arena with circular boundaries
-- Collision detection and ball forces
+🚀 **Starting from scratch.** The blog post is our north star—it describes the approach and principles we'll follow, but nothing is built yet.
 
-✅ **Performance targets met:**
-- 60 FPS on 2-year-old MacBook
-- Input-to-visual feedback under 50ms
-- Deterministic physics (syncs at 100ms intervals)
+**Prerequisites:**
+- Planning Poker architecture (WebRTC + CRDT) exists and is proven. Sumo Dash reuses this for networking.
+- Monorepo structure is in place (Docker-based toolchain, Makefile interface).
+- Core decision: Physics-based competitive arena game, two players, mouse + keyboard input.
 
-✅ **Solo and networked play working**
-
----
-
-## Phase 1: Playable Release (Weeks 1–2)
-
-**Goal**: Ship something people can link to, play, and understand without documentation.
-
-### 1.1 UI/UX Shell
-- **Landing page**: Sumo Dash explainer, how to play, link to game.
-- **Game lobby**: Enter name, copy invite link, wait for opponent.
-- **Game over screen**: Winner announcement, replay option, return to lobby.
-- **In-game HUD**: Player names, (optional) timer, disconnect warning.
-
-**Acceptance criteria:**
-- Invite link is copyable and works without backend.
-- Clear indication of game state (waiting → playing → over).
-- No console errors or hangs on happy path.
-
-### 1.2 Onboarding
-- **On-screen instructions**: "Mouse to aim. Space to dash. Push opponent out of arena."
-- **1-player practice mode**: vs AI or single-player physics sandbox (optional for MVP, consider deferring).
-- **Input feedback polish**: Aiming reticle responsiveness, dash force indication.
-
-**Acceptance criteria:**
-- A new player can understand the game in <30 seconds.
-- Input feels snappy and predictable.
-
-### 1.3 Hosting & Deployment
-- **Static hosting**: Game lives at a simple URL (Vercel, Netlify, or similar).
-- **Connection fallback**: Graceful message if peer connection fails.
-- **Analytics**: Basic "game started," "player won," "disconnect" events (no PII).
-
-**Acceptance criteria:**
-- Sharable link that works from any device.
-- Connection recovery or clear error message.
+**What needs building:**
+- Physics engine integration (Rapier 2D)
+- Rendering pipeline (canvas or WebGL)
+- Input handling (mouse aiming, dash mechanic)
+- Network layer adapter (repurpose Planning Poker CRDT for game state)
+- UI/UX (lobby, game over, in-game HUD)
 
 ---
 
-## Phase 2: Polish & Performance (Weeks 3–4)
+## Phase 1: Core Physics & Solo Gameplay (Day 1)
 
-**Goal**: Make the game feel complete and perform consistently.
+**Goal**: Get a single-player physics simulation working. Prove the core loop is fun before adding complexity.
 
-### 2.1 Visual Polish
-- **Particle effects**: Dash trails, collision impacts, score/win explosions.
-- **Sound design**: Dash sound, collision thud, win fanfare, background ambience (or silence + toggle).
-- **Visual feedback**: Ball glow on selection, aiming indicator smoothness, smooth camera.
+### 1.1 Physics Engine
+- **Integrate Rapier 2D**: Ball dynamics, friction, restitution, mass.
+- **Arena**: Circular boundary, walls that stop the ball.
+- **Initial tuning**: Set baseline friction and restitution. These will be tweaked in Phase 2.
+
+**Acceptance criteria:**
+- Two balls roll, collide, and bounce realistically.
+- Balls don't escape the arena.
+- Smooth 60 FPS on target hardware.
+
+### 1.2 Rendering
+- **Canvas setup**: Render loop, ball positions, arena boundary.
+- **Camera**: Centered on arena, viewport sized for two-player visibility.
+
+**Acceptance criteria:**
+- Balls render and move smoothly.
+- No visual jitter or dropped frames.
+
+### 1.3 Input Handling (Basic)
+- **Mouse tracking**: Position updates drive an aiming reticle.
+- **Space bar trigger**: Register dash input (don't apply force yet).
+- **Keyboard listener**: Basic event handling.
+
+**Acceptance criteria:**
+- Aiming reticle follows mouse.
+- Space bar registers without lag.
+
+### 1.4 Solo Play Loop
+- **One ball controlled by player**: Mouse for aim, space for dash.
+- **Other ball stationary or AI-driven**: Minimal behavior (can be just physics-driven).
+- **Game state**: Track if a ball left the arena, declare winner.
+
+**Acceptance criteria:**
+- Player can aim and dash. Physics responds.
+- Clear win condition (opponent ball exits arena).
+- Playable for 2–3 minutes without crashing.
+
+---
+
+## Phase 2: Input Refinement & Feel Tuning (Days 2–3)
+
+**Goal**: Make the game *feel* right. Physics is deterministic, but feel is subjective—this phase is validation through play.
+
+### 2.1 Dash Mechanics
+- **Dash force**: Experiment with acceleration, duration, cooldown.
+- **Reticle feedback**: Visual indication of dash power or direction.
+- **Input responsiveness**: Ensure sub-50ms latency from click to visual feedback.
+
+**Acceptance criteria:**
+- Dash force is predictable and controllable.
+- Input lag is imperceptible.
+- Aiming feels intuitive (no need to overthink).
+
+### 2.2 Physics Tuning
+- **Friction coefficients**: Different for ball-to-arena vs ball-to-ball.
+- **Restitution**: Bounciness of collisions.
+- **Ball mass/momentum**: How much one ball can push another.
+- **Dash force calibration**: Enough to push opponent meaningfully, not too OP.
+
+**Acceptance criteria:**
+- Each dash attempt feels intentional (not random).
+- Collisions feel like weight meeting weight (not ghosting through).
+- Matches 60 FPS on target hardware.
+
+### 2.3 UI/UX Basics
+- **On-screen instructions**: "Mouse to aim. Space to dash. Push opponent out."
+- **Game state labels**: "Playing" / "Winner: Player 1" (simple text).
+- **Reset button**: Restart game.
+
+**Acceptance criteria:**
+- A new player understands the goal in <30 seconds.
+- Game is restartable.
+
+---
+
+## Phase 3: Network Sync & Two-Player (Days 4–5)
+
+**Goal**: Adapt Planning Poker's CRDT sync layer for game state. Two players should see the same physics and control their own balls.
+
+### 3.1 Network Layer
+- **Adapt Planning Poker's CRDT**: Use for authoritative game state.
+- **Sync interval**: Send state every 100ms (from blog post tuning).
+- **State payload**: Ball positions, velocities, aiming state, dash cooldown, game phase.
+- **Peer discovery**: Copy Planning Poker's invite-link mechanism.
+
+**Acceptance criteria:**
+- Two clients can connect via shared link.
+- State syncs deterministically (same input → same output on both clients).
+- Works with intentional network lag (simulate 50–200ms latency).
+
+### 3.2 Input Handling (Networked)
+- **Local input**: Player's mouse/keyboard applies local physics immediately (optimistic update).
+- **Remote input**: Opponent's ball position corrects via CRDT sync.
+- **Collision handling**: Physics runs deterministically on both sides (same seed/frame counter).
+
+**Acceptance criteria:**
+- Each player controls their own ball.
+- Collisions resolve the same way on both clients.
+- No divergence after 5+ minutes of play.
+
+### 3.3 Connection Handling
+- **Fallback message**: "Connection lost" if peer drops.
+- **Reconnect**: Optional for now (can skip for MVP).
+
+**Acceptance criteria:**
+- Clear indication if connection fails.
+- Game doesn't crash or hang.
+
+---
+
+## Phase 4: Performance Audit & Polish (Days 6+)
+
+**Goal**: Validate performance targets. Add visual/audio feedback. Ship something.
+
+### 4.1 Performance Validation
+- **Profiling**: CPU time per frame (physics, rendering, networking).
+- **Low-end hardware test**: Run on a 2-year-old device. Measure FPS, frame variance.
+- **Memory**: Profile for leaks over 1+ hour of play.
+- **Latency**: Measure input-to-visual feedback. Measure network sync interval.
+
+**Acceptance criteria:**
+- 60 FPS sustained on target hardware.
+- Input lag < 50ms (perceived + actual).
+- No memory creep.
+
+### 4.2 Visual & Audio Polish
+- **Particle effects**: Dash trails, collision spark, win explosion (simple, performant).
+- **Sound design**: Dash sound (short beep), collision thud, win fanfare. All optional/toggleable.
+- **Visual feedback**: Aiming reticle glow, ball outline on selection, smooth animations.
 
 **Acceptance criteria:**
 - Feels responsive and satisfying to play.
-- No visual hitches or frame drops under load.
-- Sounds can be toggled off (accessibility).
+- No performance hit from effects.
+- Sounds can be toggled off.
 
-### 2.2 Network Resilience
-- **Lag compensation**: Smooth interpolation of opponent ball position.
-- **Disconnect handling**: Rejoin an in-progress game or graceful exit.
-- **Latency display**: Optional debug overlay showing current lag.
-
-**Acceptance criteria:**
-- Playable with up to 200ms latency.
-- Clear feedback if connection drops.
-
-### 2.3 Performance Validation
-- **Profiling**: Verify physics calcs, rendering, and network overhead.
-- **Low-end device testing**: Confirm 60 FPS on 2-year-old devices (not just dev machine).
-- **Memory leaks**: No uncontrolled growth over 1+ hour of play.
+### 4.3 Hosting & Launch
+- **Static hosting**: Deploy to Vercel or Netlify.
+- **Landing page**: Explainer, how to play, link to game.
+- **Invite link**: Copy-paste to share with opponent.
 
 **Acceptance criteria:**
-- 60 FPS sustained. No memory creep.
-- Consistent frame times (variance <5ms).
+- Game is live at a public URL.
+- Sharable link works for strangers.
+- No console errors on happy path.
 
 ---
 
-## Phase 3: Community & Competitive (Weeks 5+)
+## Deferred (Out of Scope for MVP)
 
-**Goal**: Give players reasons to come back and compete.
-
-### 3.1 Leaderboards & Stats
-- **Global leaderboard**: Win count, win rate (or Elo rating).
-- **Session stats**: Wins in this session, longest play streak, etc.
-- **Persist data**: Local storage for session stats; optional cloud backend for global (future).
-
-**Acceptance criteria:**
-- Leaderboard updates in real-time (or pseudo real-time via peer announcements).
-- Stats are readable and motivating.
-
-### 3.2 Replay & Spectate (Optional for MVP)
-- **Replay system**: Record and playback deterministic game state.
-- **Spectate**: Watch an in-progress game without joining.
-
-**Acceptance criteria:**
-- Replays are deterministic and skippable.
-- No measurable performance hit to live gameplay.
-
-### 3.3 Customization (Future)
-- **Ball colors/skins**: Cosmetic only, persisted locally or via URL.
-- **Arena themes**: Different visual sets (keep physics the same).
-
-**Acceptance criteria:**
-- Cosmetics don't affect gameplay fairness or performance.
-
----
-
-## Deferred (Out of Scope for Now)
-
-- ❌ Mobile app (web is sufficient)
+- ❌ Leaderboards / stats tracking
 - ❌ Accounts & authentication (peer-to-peer doesn't require it)
-- ❌ 3+ player modes (adds sync complexity; validate 2-player first)
 - ❌ AI opponent (fun to have, expensive to implement well)
+- ❌ 3+ player modes (adds sync complexity; validate 2-player first)
+- ❌ Mobile app (web is sufficient)
 - ❌ Skill-based matchmaking (requires player pool; reevaluate at scale)
+- ❌ Replays & spectate (nice-to-have for Phase 5)
 
 ---
 
@@ -141,6 +195,7 @@
 
 ## Success Metrics
 
-- **Phase 1**: Game is playable by a stranger with no explanation. Zero blocking bugs.
-- **Phase 2**: Sustained 60 FPS. Players say "that felt smooth."
-- **Phase 3**: Players come back, compete, and share scores.
+- **Phase 1 (Solo)**: Core physics work. Physics-driven gameplay is fun. 60 FPS target met.
+- **Phase 2 (Feel)**: Input tuning complete. Dash feels intentional and predictable. Sub-50ms input lag achieved.
+- **Phase 3 (Networked)**: Two players can connect and play deterministically. No divergence, clean synchronization.
+- **Phase 4 (Launch)**: Game is live and playable by a stranger with no explanation. Zero blocking bugs. Performance targets sustained.
