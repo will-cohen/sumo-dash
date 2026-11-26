@@ -7,7 +7,7 @@ dev:
 	docker compose run --rm --service-ports dev
 
 build:
-	docker compose run --rm build sh -c "pnpm bundle && npx @11ty/eleventy --input=src --output=dist"
+	docker compose run --rm build
 
 test:
 	docker compose run --rm test

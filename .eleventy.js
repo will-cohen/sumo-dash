@@ -1,7 +1,6 @@
 export default function (eleventyConfig) {
-  // Pass through JS (bundled output), CSS, and assets
+  // Pass through JS and assets (CSS is compiled by Tailwind straight to dist/)
   eleventyConfig.addPassthroughCopy("src/js");
-  eleventyConfig.addPassthroughCopy("src/styles");
   eleventyConfig.addPassthroughCopy("src/assets");
 
   return {

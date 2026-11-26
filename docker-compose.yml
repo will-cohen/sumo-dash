@@ -4,6 +4,9 @@ services:
     volumes:
       - ./src:/app/src
       - ./dist:/app/dist
+      - ./.eleventy.js:/app/.eleventy.js
+      - ./tailwind.config.js:/app/tailwind.config.js
+      - ./postcss.config.js:/app/postcss.config.js
     ports:
       - "8080:8080"
     command: >
@@ -20,6 +23,9 @@ services:
     volumes:
       - ./src:/app/src
       - ./dist:/app/dist
+      - ./.eleventy.js:/app/.eleventy.js
+      - ./tailwind.config.js:/app/tailwind.config.js
+      - ./postcss.config.js:/app/postcss.config.js
     command: sh -c "mkdir -p dist/js && npx tailwindcss -i src/styles/main.css -o dist/styles/main.css && pnpm bundle && npx @11ty/eleventy --input=src --output=dist"
 
   test:
