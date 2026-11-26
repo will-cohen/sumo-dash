@@ -5,7 +5,7 @@ const SCHEMA = {
     minDashSpeed: [100, 0, 1500, 10],
     maxDashSpeed: [500, 0, 2500, 10],
     maxCharge: [60, 1, 180, 1], // frames to full power
-    strikeFrames: [5, 1, 30, 1], // cue travel time
+    maxPull: [40, 0, 150, 1], // cue pull-back at full charge (px)
     cooldown: [15, 0, 120, 1], // frames
   },
   Physics: {

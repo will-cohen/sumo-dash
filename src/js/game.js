@@ -90,8 +90,8 @@ export default class GameController extends Controller {
     if (this.dashCooldown > 0) return;
 
     if (this.strike) {
-      // Cue travels forward; impart delta-v when the tip reaches the ball
-      if (--this.strike.frames > 0) return;
+      // Cue accelerates from rest; impart its final speed on contact
+      if (++this.strike.t < this.strike.total) return;
       const { dir, speed } = this.strike;
       this.physics.applyVelocity(0, dir.x * speed, dir.y * speed);
       this.strike = null;
@@ -102,16 +102,23 @@ export default class GameController extends Controller {
     } else if (this.charge > 0) {
       // Release: lock aim and start the forward stroke
       const { x, y } = this.physics.getBallState(0);
-      const { minDashSpeed: lo, maxDashSpeed: hi, strikeFrames } = params;
+      const { minDashSpeed: lo, maxDashSpeed: hi } = params;
       const speed = lo + (hi - lo) * this.chargeRatio();
-      this.strike = { dir: this.input.getAimDirection(x, y), speed, frames: strikeFrames, total: strikeFrames };
+      // Constant acceleration over the pull distance ends at `speed`: t = 2d/v (in 60 Hz frames)
+      const total = speed && (120 * this.pull()) / speed;
+      this.strike = { dir: this.input.getAimDirection(x, y), speed, t: 0, total };
     }
   }
 
-  // Gap between cue tip and ball: pulls back with charge, closes during the strike
+  // Gap between cue tip and ball: grows with charge
+  pull() {
+    return 4 + params.maxPull * this.chargeRatio();
+  }
+
+  // Closes quadratically during the strike (constant acceleration)
   cueOffset() {
-    const pull = 4 + 40 * this.chargeRatio();
-    return this.strike ? pull * ((this.strike.frames - 1) / this.strike.total) : pull;
+    const s = this.strike;
+    return s ? this.pull() * (1 - (s.t / s.total) ** 2) : this.pull();
   }
 
   checkWinCondition() {
