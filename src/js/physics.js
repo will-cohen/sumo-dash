@@ -85,6 +85,11 @@ export class PhysicsEngine {
     return this.arenaRadius;
   }
 
+  clearBalls() {
+    this.bodies.forEach((b) => this.world.removeRigidBody(b.rigidBody));
+    this.bodies = [];
+  }
+
   reset() {
     this.bodies = [];
     this.world = null;

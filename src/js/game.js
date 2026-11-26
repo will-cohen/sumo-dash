@@ -21,6 +21,12 @@ export default class GameController extends Controller {
     this.start();
   }
 
+  restart() {
+    this.physics.clearBalls();
+    this.setupGame();
+    this.updateStatus("Ready! Move mouse to aim, Space to dash");
+  }
+
   setupGame() {
     // Player ball (ball 0) at left side
     this.playerBall = this.physics.createBall(-80, 0, 15, 1, {
@@ -60,6 +66,8 @@ export default class GameController extends Controller {
     this.lastTime = now;
 
     // Check game state
+    if (this.input.consumeReset()) this.restart();
+
     if (this.gameState === "playing") {
       this.updatePhysics();
       this.handleInput();
@@ -112,14 +120,14 @@ export default class GameController extends Controller {
     if (this.physics.checkBallOutOfBounds(0)) {
       this.gameState = "gameOver";
       this.winner = "opponent";
-      this.updateStatus("Opponent wins! You were pushed out!");
+      this.updateStatus("Opponent wins! You were pushed out! (R to restart)");
       return;
     }
 
     if (this.physics.checkBallOutOfBounds(1)) {
       this.gameState = "gameOver";
       this.winner = "player";
-      this.updateStatus("You win! Opponent was pushed out!");
+      this.updateStatus("You win! Opponent was pushed out! (R to restart)");
       return;
     }
   }

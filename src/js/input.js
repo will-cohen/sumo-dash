@@ -7,6 +7,7 @@ export class InputHandler {
     this.mouseY = 0;
     this.mouseDown = false;
     this.spacePressed = false;
+    this.resetRequested = false;
     this.centerX = canvas.width / 2;
     this.centerY = canvas.height / 2;
 
@@ -38,6 +39,8 @@ export class InputHandler {
       if (e.code === "Space") {
         this.spacePressed = true;
         e.preventDefault();
+      } else if (e.code === "KeyR") {
+        this.resetRequested = true;
       }
     });
 
@@ -67,6 +70,12 @@ export class InputHandler {
 
   isDashPressed() {
     return this.spacePressed;
+  }
+
+  consumeReset() {
+    const r = this.resetRequested;
+    this.resetRequested = false;
+    return r;
   }
 
   isMousePressed() {
