@@ -29,7 +29,8 @@ export default class GameController extends Controller {
     this.physics.createBall(80, 0, 15); // opponent (ball 1)
     this.applyPhysicsParams();
 
-    this.gameState = "playing"; // playing, gameOver
+    this.gameState = "countdown"; // countdown, playing, gameOver
+    this.countdown = 180; // frames: 3, 2, 1, then "Play" while it runs negative
     this.winner = null;
     this.dashCooldown = 0;
     this.charge = 0; // frames the dash button has been held
@@ -61,6 +62,9 @@ export default class GameController extends Controller {
 
     // Check game state
     if (this.input.consumeReset()) this.restart();
+
+    this.countdown--;
+    if (this.gameState === "countdown" && this.countdown <= 0) this.gameState = "playing";
 
     if (this.gameState === "playing") {
       this.updatePhysics();
@@ -129,6 +133,8 @@ export default class GameController extends Controller {
   // Large centered message, if any
   bannerText() {
     if (this.gameState === "gameOver") return this.winner === "player" ? "You win!" : "Opponent wins!";
+    if (this.countdown > 0) return String(Math.ceil(this.countdown / 60));
+    if (this.countdown > -40) return "Play";
   }
 
   render() {
