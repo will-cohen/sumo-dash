@@ -155,7 +155,7 @@ sumo-dash/
 
 ---
 
-## Phase 2: Input Refinement & Feel Tuning (Days 2–3)
+## Phase 2: Input Refinement & Feel Tuning ✅ COMPLETE (Days 2–3)
 
 **Goal**: Make the game *feel* right. Physics is deterministic, but feel is subjective—this phase is validation through play.
 
