@@ -19,14 +19,14 @@ export default class GameController extends Controller {
     this.updateStatus("Initializing game...");
 
     this.setupGame();
-    this.updateStatus("Ready! Move mouse to aim, Space to dash");
+    this.updateStatus("Ready! Move mouse to aim, hold left click to charge, release to dash");
     this.start();
   }
 
   restart() {
     this.physics.clearBalls();
     this.setupGame();
-    this.updateStatus("Ready! Move mouse to aim, Space to dash");
+    this.updateStatus("Ready! Move mouse to aim, hold left click to charge, release to dash");
   }
 
   setupGame() {
@@ -37,7 +37,7 @@ export default class GameController extends Controller {
     this.gameState = "playing"; // playing, gameOver
     this.winner = null;
     this.dashCooldown = 0;
-    this.charge = 0; // frames Space has been held
+    this.charge = 0; // frames the dash button has been held
     this.strike = null; // active forward stroke after release
     this.cueAlpha = 1;
   }

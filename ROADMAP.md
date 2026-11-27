@@ -136,15 +136,15 @@ sumo-dash/
 
 ### 1.3 Input Handling (Basic)
 - **Mouse tracking**: Position updates drive an aiming reticle.
-- **Space bar trigger**: Register dash input (don't apply force yet).
+- **Left-click trigger**: Register dash input (don't apply force yet).
 - **Keyboard listener**: Basic event handling.
 
 **Acceptance criteria:**
 - Aiming reticle follows mouse.
-- Space bar registers without lag.
+- Left click registers without lag.
 
 ### 1.4 Solo Play Loop
-- **One ball controlled by player**: Mouse for aim, space for dash.
+- **One ball controlled by player**: Mouse for aim, left click to charge and dash.
 - **Other ball stationary or AI-driven**: Minimal behavior (can be just physics-driven).
 - **Game state**: Track if a ball left the arena, declare winner.
 
@@ -181,7 +181,7 @@ sumo-dash/
 - Matches 60 FPS on target hardware.
 
 ### 2.3 UI/UX Basics
-- **On-screen instructions**: "Mouse to aim. Space to dash. Push opponent out."
+- **On-screen instructions**: "Mouse to aim. Hold left click to charge, release to dash. Push opponent out."
 - **Game state labels**: "Playing" / "Winner: Player 1" (simple text).
 - **Reset button**: Restart game.
 

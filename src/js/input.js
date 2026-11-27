@@ -6,7 +6,6 @@ export class InputHandler {
     this.mouseX = 0;
     this.mouseY = 0;
     this.mouseDown = false;
-    this.spacePressed = false;
     this.resetRequested = false;
     this.centerX = canvas.width / 2;
     this.centerY = canvas.height / 2;
@@ -26,29 +25,17 @@ export class InputHandler {
       this.mouseY = screenY - this.centerY;
     });
 
-    this.canvas.addEventListener("mousedown", () => {
-      this.mouseDown = true;
+    // Left button charges the dash; release anywhere fires it
+    this.canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 0) this.mouseDown = true;
     });
 
-    this.canvas.addEventListener("mouseup", () => {
-      this.mouseDown = false;
+    document.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.mouseDown = false;
     });
 
-    // Keyboard
     document.addEventListener("keydown", (e) => {
-      if (e.code === "Space") {
-        this.spacePressed = true;
-        e.preventDefault();
-      } else if (e.code === "KeyR") {
-        this.resetRequested = true;
-      }
-    });
-
-    document.addEventListener("keyup", (e) => {
-      if (e.code === "Space") {
-        this.spacePressed = false;
-        e.preventDefault();
-      }
+      if (e.code === "KeyR") this.resetRequested = true;
     });
   }
 
@@ -69,7 +56,7 @@ export class InputHandler {
   }
 
   isDashPressed() {
-    return this.spacePressed;
+    return this.mouseDown;
   }
 
   consumeReset() {
@@ -78,12 +65,7 @@ export class InputHandler {
     return r;
   }
 
-  isMousePressed() {
-    return this.mouseDown;
-  }
-
   reset() {
-    this.spacePressed = false;
     this.mouseDown = false;
   }
 }
