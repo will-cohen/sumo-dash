@@ -6,13 +6,13 @@ const SCHEMA = {
     maxDashSpeed: [500, 0, 2500, 10],
     maxCharge: [60, 1, 180, 1], // frames to full power
     maxPull: [40, 0, 150, 1], // cue pull-back at full charge (px)
-    cooldown: [15, 0, 120, 1], // frames
-    cueFade: [8, 1, 60, 1], // frames to fade cue in/out
+    cooldown: [80, 0, 120, 1], // frames
+    cueFade: [20, 1, 60, 1], // frames to fade cue in/out
   },
   Physics: {
     damping: [1.5, 0, 10, 0.1], // floor drag
     restitution: [0.6, 0, 1.5, 0.05],
-    friction: [0.3, 0, 2, 0.05],
+    friction: [2, 0, 10, 0.05],
     playerMass: [1, 0.1, 10, 0.1],
     opponentMass: [1, 0.1, 10, 0.1],
     arenaRadius: [250, 100, 290, 5],
