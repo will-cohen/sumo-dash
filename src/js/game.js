@@ -7,7 +7,6 @@ import { params, mountTuningPanel } from "./tuning.js";
 export default class GameController extends Controller {
   async connect() {
     this.canvas = this.element.querySelector("#gameCanvas");
-    this.statusEl = this.element.querySelector(".status");
 
     // Initialize systems
     this.physics = new PhysicsEngine();
@@ -16,17 +15,13 @@ export default class GameController extends Controller {
     mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
 
     await this.physics.init();
-    this.updateStatus("Initializing game...");
-
     this.setupGame();
-    this.updateStatus("Ready! Move mouse to aim, hold left click to charge, release to dash");
     this.start();
   }
 
   restart() {
     this.physics.clearBalls();
     this.setupGame();
-    this.updateStatus("Ready! Move mouse to aim, hold left click to charge, release to dash");
   }
 
   setupGame() {
@@ -125,20 +120,15 @@ export default class GameController extends Controller {
   }
 
   checkWinCondition() {
-    // Check if either ball left arena
-    if (this.physics.checkBallOutOfBounds(0)) {
-      this.gameState = "gameOver";
-      this.winner = "opponent";
-      this.updateStatus("Opponent wins! You were pushed out! (R to restart)");
-      return;
-    }
+    const loser = [0, 1].find((i) => this.physics.checkBallOutOfBounds(i));
+    if (loser === undefined) return;
+    this.gameState = "gameOver";
+    this.winner = loser ? "player" : "opponent";
+  }
 
-    if (this.physics.checkBallOutOfBounds(1)) {
-      this.gameState = "gameOver";
-      this.winner = "player";
-      this.updateStatus("You win! Opponent was pushed out! (R to restart)");
-      return;
-    }
+  // Large centered message, if any
+  bannerText() {
+    if (this.gameState === "gameOver") return this.winner === "player" ? "You win!" : "Opponent wins!";
   }
 
   render() {
@@ -187,12 +177,9 @@ export default class GameController extends Controller {
     const fps = this.renderer.frame();
     const hud = `FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
     this.renderer.drawHUD(hud);
-  }
 
-  updateStatus(message) {
-    if (this.statusEl) {
-      this.statusEl.textContent = message;
-    }
+    const banner = this.bannerText();
+    if (banner) this.renderer.drawStatus(banner);
   }
 
   disconnect() {

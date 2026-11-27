@@ -7,15 +7,6 @@ canvas#gameCanvas {
   @apply block bg-gradient-to-br from-slate-900 to-slate-950 border-2 border-blue-800 cursor-crosshair shadow-2xl;
 }
 
-/* HUD overlay */
-.hud {
-  @apply absolute top-5 left-5 text-sm text-blue-500;
-}
-
-.status {
-  @apply font-semibold tracking-wide;
-}
-
 @media (prefers-reduced-motion: reduce) {
   * {
     @apply !duration-0 !transition-none;

@@ -81,11 +81,14 @@ export class CanvasRenderer {
     this.ctx.fillText(text, 20, 30);
   }
 
-  drawStatus(text, color = "#00d4ff") {
+  drawStatus(text, color = "#ffffff", size = 48) {
+    this.ctx.save();
     this.ctx.fillStyle = color;
-    this.ctx.font = "18px monospace";
+    this.ctx.font = `bold ${size}px monospace`;
     this.ctx.textAlign = "center";
+    this.ctx.textBaseline = "middle";
     this.ctx.fillText(text, this.centerX, this.centerY);
+    this.ctx.restore();
   }
 
   frame() {
