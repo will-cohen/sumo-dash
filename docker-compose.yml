@@ -1,4 +1,8 @@
 services:
+  signaling:
+    build: ./signaling-service
+    ports:
+      - '4444:4444'
   dev:
     build: .
     volumes:
