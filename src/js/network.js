@@ -20,16 +20,18 @@ export class NetworkSync {
     this.provider = new WebrtcProvider(`sumo-dash-${room}`, this.doc, { signaling: [SIGNALING] });
     this.awareness = this.provider.awareness;
     this.match = this.doc.getMap("match");
-    this.awareness.setLocalStateField("name", name);
+    this.awareness.setLocalState({ name, joinedAt: Date.now() });
     this.provider.on("status", ({ connected }) => console.log("[net] signaling", connected ? "up" : "down", SIGNALING));
     this.awareness.on("change", ({ added, removed }) => {
       if (added.length || removed.length) console.log("[net] players", JSON.stringify(this.players()));
     });
   }
 
-  // First two clientIDs (sorted) are the players; slot = ball index, -1 if room full
+  // First two to join are the players, so latecomers can't take a seat; slot = ball index, -1 if room full
   players() {
-    return [...this.awareness.getStates().keys()].sort((a, b) => a - b).slice(0, 2);
+    const states = this.awareness.getStates();
+    const joined = (id) => states.get(id).joinedAt ?? Infinity;
+    return [...states.keys()].sort((a, b) => joined(a) - joined(b) || a - b).slice(0, 2);
   }
 
   slot() {
