@@ -20,7 +20,7 @@ For multiplayer, also start the signaling server at `ws://localhost:4444`:
 docker compose up -d signaling
 ```
 
-Click **Play online** and send the invite link to your opponent. Test in two separate windows (not tabs: a hidden tab pauses its game loop and reads as a dropped connection).
+Opening `/game/` creates a room; send the invite link shown below the field to your opponent. Add `?local` (e.g. `/game/?local`) for solo mode with the tuning panel. Test in two separate windows (not tabs: a hidden tab pauses its game loop and reads as a dropped connection).
 
 Debug query params: `?lag=200` delays outgoing state by 200ms; `?signaling=ws://host:port` overrides the signaling server.
 

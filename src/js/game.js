@@ -3,9 +3,10 @@ import { PhysicsEngine } from "./physics.js";
 import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
-import { NetworkSync, roomFromUrl } from "./network.js";
+import { NetworkSync, ensureRoom } from "./network.js";
 
 const STEP_MS = 1000 / 60;
+const query = new URLSearchParams(location.search);
 const PUBLISH_TICKS = 6; // 100 ms sync interval
 const TIMEOUT_MS = 2000; // opponent silent this long = connection lost
 const STATUS = { waiting: "Waiting for opponent…", disconnected: "Connection lost", full: "Room full" };
@@ -23,15 +24,10 @@ export default class GameController extends Controller {
 
     await this.physics.init();
     this.setupGame();
-    const room = roomFromUrl();
-    if (room) this.goOnline(room);
-    else mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
+    // Online by default; ?local is the hidden solo mode with the tuning panel
+    if (query.has("local")) mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
+    else this.goOnline(ensureRoom());
     this.start();
-  }
-
-  playOnline() {
-    location.hash = `room=${Math.random().toString(36).slice(2, 10)}`;
-    location.reload();
   }
 
   goOnline(room) {
@@ -40,7 +36,6 @@ export default class GameController extends Controller {
     const invite = this.element.querySelector("#invite");
     invite.value = location.href;
     invite.classList.remove("hidden");
-    this.element.querySelector("#playOnline").classList.add("hidden");
     this.element.querySelector("#tuning").classList.add("hidden"); // local params would desync peers
     this.reset(); // waiting for opponent
   }

@@ -7,7 +7,12 @@ const query = new URLSearchParams(location.search);
 const SIGNALING = query.get("signaling") || `ws://${location.hostname}:4444`;
 const LAG_MS = Number(query.get("lag")) || 0; // debug: delay outgoing ball state
 
-export const roomFromUrl = () => new URLSearchParams(location.hash.slice(1)).get("room");
+// Room from #room=…; a fresh visit gets a new room (its URL is the invite link)
+export function ensureRoom() {
+  const room = new URLSearchParams(location.hash.slice(1)).get("room") ?? Math.random().toString(36).slice(2, 10);
+  history.replaceState(null, "", `#room=${room}`);
+  return room;
+}
 
 export class NetworkSync {
   constructor(room) {
