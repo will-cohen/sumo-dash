@@ -34,6 +34,14 @@ export class NetworkSync {
     return [...states.keys()].sort((a, b) => joined(a) - joined(b) || a - b).slice(0, 2);
   }
 
+  // Everyone in the room, players first: [{ name, slot, me }]
+  roster() {
+    const players = this.players();
+    return [...this.awareness.getStates()]
+      .map(([id, s]) => ({ name: s.name ?? "…", slot: players.indexOf(id), me: id === this.doc.clientID }))
+      .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
+  }
+
   slot() {
     return this.players().indexOf(this.doc.clientID);
   }

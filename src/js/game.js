@@ -9,6 +9,7 @@ const STEP_MS = 1000 / 60;
 const query = new URLSearchParams(location.search);
 const PUBLISH_TICKS = 6; // 100 ms sync interval
 const TIMEOUT_MS = 2000; // opponent silent this long = connection lost
+const COLORS = ["#e94560", "#16c784"]; // by slot
 const STATUS = { waiting: "Waiting for opponent…", disconnected: "Connection lost", full: "Room full" };
 
 export default class GameController extends Controller {
@@ -58,6 +59,7 @@ export default class GameController extends Controller {
     const invite = this.element.querySelector("#invite");
     invite.querySelector("input").value = location.href;
     invite.classList.remove("hidden");
+    this.element.querySelector("#roster").classList.remove("hidden");
     this.reset(); // waiting for opponent
   }
 
@@ -76,6 +78,7 @@ export default class GameController extends Controller {
 
   // Any presence, ball or round change from the shared doc
   onNetChange() {
+    this.renderRoster();
     const slot = this.net.slot();
     if (slot < 0) return void (this.gameState = "full");
     const opp = this.net.opponent();
@@ -101,6 +104,31 @@ export default class GameController extends Controller {
       this.lastRemoteAt = performance.now();
     }
     this.lastRemote = opp;
+  }
+
+  renderRoster() {
+    const roster = this.net.roster();
+    const key = JSON.stringify(roster);
+    if (key === this.rosterKey) return; // ball updates fire this 10x/s
+    this.rosterKey = key;
+    // textContent only: names come from peers
+    this.element.querySelector("#roster ul").replaceChildren(
+      ...roster.map(({ name, slot, me }) => {
+        const li = document.createElement("li");
+        li.className = "flex items-center gap-2";
+        const dot = document.createElement("span");
+        dot.className = "w-3 h-3 rounded-full shrink-0";
+        dot.style.background = COLORS[slot] ?? "#64748b";
+        const label = document.createElement("span");
+        label.className = "truncate";
+        label.textContent = name;
+        const tag = document.createElement("span");
+        tag.className = "ml-auto text-xs text-slate-400 shrink-0";
+        tag.textContent = [me && "you", slot < 0 && "watching"].filter(Boolean).join(", ");
+        li.append(dot, label, tag);
+        return li;
+      }),
+    );
   }
 
   publish() {
@@ -263,8 +291,8 @@ export default class GameController extends Controller {
     const p1State = this.physics.getBallState(0);
     const p2State = this.physics.getBallState(1);
 
-    this.renderer.drawBall(p1State.x, p1State.y, p1State.radius, "#e94560");
-    this.renderer.drawBall(p2State.x, p2State.y, p2State.radius, "#16c784");
+    this.renderer.drawBall(p1State.x, p1State.y, p1State.radius, COLORS[0]);
+    this.renderer.drawBall(p2State.x, p2State.y, p2State.radius, COLORS[1]);
 
     // Draw aiming reticle (from player ball toward mouse)
     const mousePos = this.input.getMousePos();
@@ -296,7 +324,7 @@ export default class GameController extends Controller {
 
     // Draw HUD
     const fps = this.renderer.frame();
-    const you = this.net ? `You: ${this.me ? "green" : "red"} | ` : "";
+    const you = this.net && this.gameState !== "full" ? `You: ${this.me ? "green" : "red"} | ` : "";
     const hud = `${you}FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
     this.renderer.drawHUD(hud);
 
