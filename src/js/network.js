@@ -15,7 +15,9 @@ export class NetworkSync {
     this.awareness = this.provider.awareness;
     this.match = this.doc.getMap("match");
     this.provider.on("status", ({ connected }) => console.log("[net] signaling", connected ? "up" : "down", SIGNALING));
-    this.awareness.on("change", () => console.log("[net] players", this.players()));
+    this.awareness.on("change", ({ added, removed }) => {
+      if (added.length || removed.length) console.log("[net] players", JSON.stringify(this.players()));
+    });
   }
 
   // First two clientIDs (sorted) are the players; slot = ball index, -1 if room full

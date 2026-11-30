@@ -3,8 +3,11 @@ import { PhysicsEngine } from "./physics.js";
 import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
+import { NetworkSync, roomFromUrl } from "./network.js";
 
 const STEP_MS = 1000 / 60;
+const PUBLISH_TICKS = 6; // 100 ms sync interval
+const STATUS = { waiting: "Waiting for opponent…", disconnected: "Connection lost", full: "Room full" };
 
 export default class GameController extends Controller {
   async connect() {
@@ -14,14 +17,70 @@ export default class GameController extends Controller {
     this.physics = new PhysicsEngine();
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
-    mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
+    this.me = 0; // local player's ball index
+    this.ticks = 0;
 
     await this.physics.init();
     this.setupGame();
+    const room = roomFromUrl();
+    if (room) this.goOnline(room);
+    else mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
     this.start();
   }
 
+  playOnline() {
+    location.hash = `room=${Math.random().toString(36).slice(2, 10)}`;
+    location.reload();
+  }
+
+  goOnline(room) {
+    this.net = new NetworkSync(room);
+    this.net.onChange(() => this.onNetChange());
+    const invite = this.element.querySelector("#invite");
+    invite.value = location.href;
+    invite.classList.remove("hidden");
+    this.element.querySelector("#playOnline").classList.add("hidden");
+    this.element.querySelector("#tuning").classList.add("hidden"); // local params would desync peers
+    this.onNetChange();
+  }
+
+  copyInvite(e) {
+    e.target.select();
+    navigator.clipboard?.writeText(e.target.value);
+  }
+
+  // Any presence, ball or round change from the shared doc
+  onNetChange() {
+    const slot = this.net.slot();
+    if (slot < 0) return void (this.gameState = "full");
+    const opp = this.net.opponent();
+    if (slot !== this.me || this.round !== this.net.round() || (opp && STATUS[this.gameState])) {
+      console.log("[net] new round", { slot, round: this.net.round(), opponent: !!opp });
+      this.me = slot;
+      this.reset();
+    } else if (!opp && this.gameState !== "waiting") {
+      console.log("[net] opponent left");
+      this.gameState = "disconnected";
+    }
+    // Opponent owns its ball: take its state as authoritative (once per update)
+    if (opp && opp !== this.lastRemote && opp.round === this.round && "x" in opp) {
+      this.physics.setBallState(this.them, opp);
+      this.remoteLost = opp.lost;
+    }
+    this.lastRemote = opp;
+  }
+
+  publish() {
+    const { x, y, vx, vy } = this.physics.getBallState(this.me);
+    this.net?.publish({ round: this.round, x, y, vx, vy, lost: this.physics.checkBallOutOfBounds(this.me) });
+  }
+
   restart() {
+    if (this.net) this.net.restart();
+    else this.reset();
+  }
+
+  reset() {
     this.physics.clearBalls();
     this.setupGame();
   }
@@ -29,10 +88,13 @@ export default class GameController extends Controller {
   setupGame() {
     this.physics.createBall(-80, 0, 15); // slot 0
     this.physics.createBall(80, 0, 15); // slot 1
-    this.me ??= 0; // local player's ball index
+    this.them = 1 - this.me;
     this.applyPhysicsParams();
 
-    this.gameState = "countdown"; // countdown, playing, gameOver
+    // countdown, playing, gameOver; online also waiting, disconnected, full
+    this.gameState = this.net && !this.net.opponent() ? "waiting" : "countdown";
+    this.round = this.net?.round();
+    this.remoteLost = false;
     this.countdown = 180; // frames: 3, 2, 1, then "Play" while it runs negative
     this.winner = null;
     this.dashCooldown = 0;
@@ -81,6 +143,7 @@ export default class GameController extends Controller {
       this.handleInput();
       this.checkWinCondition();
     }
+    if (this.net && ++this.ticks % PUBLISH_TICKS === 0) this.publish();
   }
 
   updatePhysics() {
@@ -105,6 +168,7 @@ export default class GameController extends Controller {
       this.strike = null;
       this.charge = 0;
       this.dashCooldown = params.cooldown;
+      this.publish(); // don't wait for the next sync tick
     } else if (this.input.isDashPressed()) {
       this.charge = Math.min(this.charge + 1, params.maxCharge);
     } else if (this.charge > 0) {
@@ -130,14 +194,18 @@ export default class GameController extends Controller {
   }
 
   checkWinCondition() {
-    const loser = [0, 1].find((i) => this.physics.checkBallOutOfBounds(i));
+    // Online, only the owner decides whether its ball is out
+    const out = (i) => (this.net && i === this.them ? this.remoteLost : this.physics.checkBallOutOfBounds(i));
+    const loser = [0, 1].find(out);
     if (loser === undefined) return;
     this.gameState = "gameOver";
     this.winner = loser === this.me ? "opponent" : "player";
+    this.publish();
   }
 
   // Large centered message, if any
   bannerText() {
+    if (STATUS[this.gameState]) return STATUS[this.gameState];
     if (this.gameState === "gameOver") return this.winner === "player" ? "You win!" : "Opponent wins!";
     if (this.countdown > 0) return String(Math.ceil(this.countdown / 60));
     if (this.countdown > -40) return "Play";
@@ -188,7 +256,8 @@ export default class GameController extends Controller {
 
     // Draw HUD
     const fps = this.renderer.frame();
-    const hud = `FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
+    const you = this.net ? `You: ${this.me ? "green" : "red"} | ` : "";
+    const hud = `${you}FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
     this.renderer.drawHUD(hud);
 
     const banner = this.bannerText();
@@ -200,5 +269,6 @@ export default class GameController extends Controller {
       cancelAnimationFrame(this.gameLoop);
     }
     this.physics.reset();
+    this.net?.destroy();
   }
 }

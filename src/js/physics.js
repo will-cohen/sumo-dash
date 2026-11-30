@@ -57,6 +57,14 @@ export class PhysicsEngine {
     body.applyImpulse(new RAPIER.Vector2(vx * m, vy * m), true);
   }
 
+  // Overwrite a ball's motion with its owner's authoritative state
+  setBallState(ballIndex, { x, y, vx, vy }) {
+    const ball = this.bodies[ballIndex];
+    ball.rigidBody.setTranslation({ x, y }, true);
+    ball.rigidBody.setLinvel({ x: vx, y: vy }, true);
+    Object.assign(ball, { x, y });
+  }
+
   step() {
     if (!this.initialized) return;
     this.world.step();
