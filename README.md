@@ -2,7 +2,7 @@
 
 A real-time multiplayer physics-based competitive game. Two players battle in an arena, using mouse aiming and dash mechanics to push their opponent out of bounds.
 
-**Status**: ✅ Phase 2 complete. Dash and physics feel tuned via the live tuning panel. Next: Phase 3 (network sync & two-player).
+**Status**: 🧪 Phase 3 implemented, pending playtest. Two players can play online via an invite link.
 
 ## Quick Start
 
@@ -14,11 +14,15 @@ make dev
 
 Then open http://localhost:8080 in your browser.
 
-For multiplayer (Phase 3+), also start the signaling server at `ws://localhost:4444`:
+For multiplayer, also start the signaling server at `ws://localhost:4444`:
 
 ```bash
 docker compose up -d signaling
 ```
+
+Click **Play online** and send the invite link to your opponent. Test in two separate windows (not tabs: a hidden tab pauses its game loop and reads as a dropped connection).
+
+Debug query params: `?lag=200` delays outgoing state by 200ms; `?signaling=ws://host:port` overrides the signaling server.
 
 ## Project Structure
 

@@ -5,11 +5,13 @@
 **Owner-authoritative balls over Yjs + y-webrtc** (same stack as Planning Poker).
 
 - Both peers simulate both balls locally every frame (Rapier, fixed step).
-- Each peer **owns its own ball**: applies its dash immediately (optimistic), and writes its ball state `{x, y, vx, vy, cooldown, charge, aim, strike}` to its own key in a shared `Y.Map` every 100ms, plus immediately on dash release.
-- On receiving the opponent's state, the local copy of the opponent ball is corrected (snap if far, blend if close).
-- Each peer only writes its own key → no CRDT conflicts.
+- Each peer **owns its own ball**: applies its dash immediately (optimistic), and publishes `{x, y, vx, vy, lost, round}` via Yjs awareness (per-peer, ephemeral, no doc history growth) every 100ms, plus immediately on dash release.
+- On receiving the opponent's state, the local copy of the opponent ball is snapped to it (blending deferred until playtest shows jitter).
+- Each peer only writes its own awareness state → no CRDT conflicts.
+- Simulation runs at a fixed 60 Hz step so peers on different refresh rates stay in step.
+- Opponent silent >2s → "Connection lost" (awareness alone takes 30s to notice a crash).
 - Loss is decided by the owner (my ball out → I publish `lost`), so both sides agree on the winner.
-- Round control (`round`, `startAt`) lives in a shared `match` map; Restart bumps `round`, both peers reset.
+- Round control (`round`) lives in a shared `match` map; Restart bumps `round`, both peers reset.
 
 Why not lockstep determinism: Rapier's compat build isn't guaranteed cross-machine deterministic, and lockstep adds input delay (breaks sub-50ms). Owner-authority matches roadmap 3.2 ("local applies immediately, remote corrects via sync").
 
@@ -33,8 +35,9 @@ Why not lockstep determinism: Rapier's compat build isn't guaranteed cross-machi
 
 ## Open questions
 
-- Tuning panel in online mode: local params would desync masses/friction. Proposal: hide it online (sync params deferred).
+- ~~Tuning panel online~~: decided, hidden online.
 
 ## Deferred
 
 - Reconnect, spectators, TURN server, param sync, rollback/prediction for the remote ball.
+- Rendering the opponent's cue/charge (they can't see you wind up yet).
