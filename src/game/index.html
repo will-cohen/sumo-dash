@@ -13,8 +13,11 @@
       Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart.
     </p>
     <button class="btn btn-sm btn-outline btn-info" data-action="game#restart">Restart (R)</button>
-    <input id="invite" readonly title="Click to copy invite link" data-action="click->game#copyInvite"
-      class="hidden input input-sm input-bordered w-96 text-center">
+    <div id="invite" class="hidden join">
+      <input readonly aria-label="Invite link" data-action="click->game#copyInvite"
+        class="join-item input input-sm input-bordered w-80 text-center">
+      <button class="join-item btn btn-sm btn-info w-28" data-action="game#copyInvite">Copy link</button>
+    </div>
     <aside id="tuning" class="absolute top-5 right-5 w-56 p-3 text-xs bg-slate-900/80 rounded-box"></aside>
   </div>
 

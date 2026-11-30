@@ -34,15 +34,23 @@ export default class GameController extends Controller {
     this.net = new NetworkSync(room);
     this.net.onChange(() => this.onNetChange());
     const invite = this.element.querySelector("#invite");
-    invite.value = location.href;
+    invite.querySelector("input").value = location.href;
     invite.classList.remove("hidden");
     this.element.querySelector("#tuning").classList.add("hidden"); // local params would desync peers
     this.reset(); // waiting for opponent
   }
 
-  copyInvite(e) {
-    e.target.select();
-    navigator.clipboard?.writeText(e.target.value);
+  async copyInvite() {
+    const input = this.element.querySelector("#invite input");
+    const button = this.element.querySelector("#invite button");
+    input.select();
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch {
+      document.execCommand("copy"); // Clipboard API needs a secure context (fails on http LAN IPs)
+    }
+    button.textContent = "Copied!";
+    setTimeout(() => (button.textContent = "Copy link"), 1500);
   }
 
   // Any presence, ball or round change from the shared doc
