@@ -7,11 +7,18 @@ A real-time multiplayer physics-based competitive game. Two players battle in an
 ## Quick Start
 
 ```bash
+git clone --recurse-submodules <repo-url>   # or, in an existing clone: git submodule update --init
 make setup
 make dev
 ```
 
 Then open http://localhost:8080 in your browser.
+
+For multiplayer (Phase 3+), also start the signaling server at `ws://localhost:4444`:
+
+```bash
+docker compose up -d signaling
+```
 
 ## Project Structure
 
@@ -27,9 +34,10 @@ src/              # Source files (HTML, CSS, JS)
     network.js    # CRDT sync layer
     ui.js         # UI state management
 
+signaling-service/ # WebRTC signaling server (git submodule, own README/ROADMAP)
 dist/             # Build output (11ty generated, not in git)
 Dockerfile        # Node.js dev environment
-docker-compose.yml # Services (dev, build)
+docker-compose.yml # Services (signaling, dev, build)
 Makefile          # Task interface
 .eleventy.js      # 11ty config
 package.json      # Dependencies
@@ -52,14 +60,14 @@ Build production assets:
 make build
 ```
 
-Deploy `dist/` to Vercel, Netlify, or any static host.
+Deploy `dist/` to Vercel, Netlify, or any static host. The signaling service is a long-running WebSocket server and is deployed separately; see [signaling-service/README.md](./signaling-service/README.md).
 
 ## Architecture
 
 - **Physics**: Rapier 2D (deterministic, WASM-compiled)
 - **Framework**: Stimulus.js (lightweight interactivity)
 - **Rendering**: Canvas 2D (direct, fast, no DOM overhead)
-- **Networking**: WebRTC + CRDT (peer-to-peer, from Planning Poker)
+- **Networking**: WebRTC + CRDT (peer-to-peer, from Planning Poker). Peers find each other through [signaling-service](./signaling-service/), a y-webrtc-compatible WebSocket server; game state never passes through it.
 - **Build**: 11ty (static site generation, no server required)
 
 See [adr/002-technology-choices.md](./adr/002-technology-choices.md) for rationale.
@@ -75,10 +83,10 @@ See [adr/000-project-ethos.md](./adr/000-project-ethos.md) for details.
 
 ## Phases
 
-1. **Phase 0** (Hours 1–2): Repo setup, tooling, stubs ← You are here
-2. **Phase 1** (Day 1): Core physics & solo gameplay
-3. **Phase 2** (Days 2–3): Input tuning & feel calibration
-4. **Phase 3** (Days 4–5): Network sync & two-player
+1. **Phase 0** (Hours 1–2): Repo setup, tooling, stubs ✅
+2. **Phase 1** (Day 1): Core physics & solo gameplay ✅
+3. **Phase 2** (Days 2–3): Input tuning & feel calibration ✅
+4. **Phase 3** (Days 4–5): Network sync & two-player ← You are here
 5. **Phase 4** (Day 6+): Performance audit & launch
 
 See [ROADMAP.md](./ROADMAP.md) for detailed milestones.

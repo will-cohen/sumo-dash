@@ -6,6 +6,7 @@
 
 **Prerequisites:**
 - Planning Poker architecture (WebRTC + CRDT) exists and is proven. Sumo Dash reuses this for networking.
+- Signaling service exists as the `signaling-service/` git submodule (y-webrtc-compatible, runs via `docker compose up signaling` on port 4444).
 - Monorepo structure is in place (Docker-based toolchain, Makefile interface).
 - Core decision: Physics-based competitive arena game, two players, mouse + keyboard input.
 
@@ -37,9 +38,10 @@ sumo-dash/
 │   │   └── ui.js           # UI state management
 │   └── assets/
 │       └── (particle effects, sounds—added in Phase 4)
+├── signaling-service/      # WebRTC signaling server (git submodule)
 ├── dist/                   # 11ty build output (generated)
 ├── Dockerfile              # Node.js + build tools
-├── docker-compose.yml      # Services (dev, build)
+├── docker-compose.yml      # Services (signaling, dev, build)
 ├── Makefile                # Task interface (make dev, make build, etc.)
 ├── .eleventy.js            # 11ty config
 ├── package.json            # Dependencies (Rapier, 11ty, Stimulus)
@@ -199,7 +201,7 @@ sumo-dash/
 - **Adapt Planning Poker's CRDT**: Use for authoritative game state.
 - **Sync interval**: Send state every 100ms (from blog post tuning).
 - **State payload**: Ball positions, velocities, aiming state, dash cooldown, game phase.
-- **Peer discovery**: Copy Planning Poker's invite-link mechanism.
+- **Peer discovery**: Connect through `signaling-service` (`ws://localhost:4444` in dev). The invite link carries the room name; both peers join that room and negotiate a direct WebRTC connection. Game state flows peer-to-peer, not through the server.
 
 **Acceptance criteria:**
 - Two clients can connect via shared link.
@@ -253,6 +255,7 @@ sumo-dash/
 
 ### 4.3 Hosting & Launch
 - **Static hosting**: Deploy to Vercel or Netlify.
+- **Signaling service**: Deploy `signaling-service` to a host that supports long-running WebSockets, with TLS at a reverse proxy (`wss://`). Point the game's signaling URL at it.
 - **Landing page**: Explainer, how to play, link to game.
 - **Invite link**: Copy-paste to share with opponent.
 
