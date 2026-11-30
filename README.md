@@ -12,7 +12,7 @@ make setup
 make dev
 ```
 
-Then open http://localhost:8080 in your browser.
+Then open http://localhost:8080 for the landing page, or http://localhost:8080/game/ to play.
 
 For multiplayer, also start the signaling server at `ws://localhost:4444`:
 
@@ -28,7 +28,8 @@ Debug query params: `?lag=200` delays outgoing state by 200ms; `?signaling=ws://
 
 ```
 src/              # Source files (HTML, CSS, JS)
-  index.html      # Game shell
+  index.html      # Marketing landing page
+  game/index.html # Game shell
   styles/main.css # Layout and canvas styling
   js/
     main.js       # App bootstrap
