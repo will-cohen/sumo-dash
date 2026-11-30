@@ -7,6 +7,7 @@ import { NetworkSync, roomFromUrl } from "./network.js";
 
 const STEP_MS = 1000 / 60;
 const PUBLISH_TICKS = 6; // 100 ms sync interval
+const TIMEOUT_MS = 2000; // opponent silent this long = connection lost
 const STATUS = { waiting: "Waiting for opponent…", disconnected: "Connection lost", full: "Room full" };
 
 export default class GameController extends Controller {
@@ -41,7 +42,7 @@ export default class GameController extends Controller {
     invite.classList.remove("hidden");
     this.element.querySelector("#playOnline").classList.add("hidden");
     this.element.querySelector("#tuning").classList.add("hidden"); // local params would desync peers
-    this.onNetChange();
+    this.reset(); // waiting for opponent
   }
 
   copyInvite(e) {
@@ -54,25 +55,33 @@ export default class GameController extends Controller {
     const slot = this.net.slot();
     if (slot < 0) return void (this.gameState = "full");
     const opp = this.net.opponent();
-    if (slot !== this.me || this.round !== this.net.round() || (opp && STATUS[this.gameState])) {
-      console.log("[net] new round", { slot, round: this.net.round(), opponent: !!opp });
+    if (!opp) {
+      if (STATUS[this.gameState]) return;
+      console.log("[net] opponent left");
+      return void (this.gameState = "disconnected");
+    }
+    if (opp === this.lastRemote && this.round === this.net.round()) return; // nothing new from the opponent
+    if (this.gameState === "disconnected") {
+      this.gameState = "waiting";
+      return this.net.restart(); // resync both peers; the round change lands back here
+    }
+    if (slot !== this.me || this.round !== this.net.round() || STATUS[this.gameState]) {
+      console.log("[net] new round", JSON.stringify({ slot, round: this.net.round() }));
       this.me = slot;
       this.reset();
-    } else if (!opp && this.gameState !== "waiting") {
-      console.log("[net] opponent left");
-      this.gameState = "disconnected";
     }
-    // Opponent owns its ball: take its state as authoritative (once per update)
-    if (opp && opp !== this.lastRemote && opp.round === this.round && "x" in opp) {
+    // Opponent owns its ball: take its state as authoritative
+    if (opp.round === this.round && "x" in opp) {
       this.physics.setBallState(this.them, opp);
       this.remoteLost = opp.lost;
+      this.lastRemoteAt = performance.now();
     }
     this.lastRemote = opp;
   }
 
   publish() {
     const { x, y, vx, vy } = this.physics.getBallState(this.me);
-    this.net?.publish({ round: this.round, x, y, vx, vy, lost: this.physics.checkBallOutOfBounds(this.me) });
+    this.net?.publish({ t: this.ticks, round: this.round, x, y, vx, vy, lost: this.physics.checkBallOutOfBounds(this.me) });
   }
 
   restart() {
@@ -95,6 +104,7 @@ export default class GameController extends Controller {
     this.gameState = this.net && !this.net.opponent() ? "waiting" : "countdown";
     this.round = this.net?.round();
     this.remoteLost = false;
+    this.lastRemoteAt = performance.now();
     this.countdown = 180; // frames: 3, 2, 1, then "Play" while it runs negative
     this.winner = null;
     this.dashCooldown = 0;
@@ -143,7 +153,13 @@ export default class GameController extends Controller {
       this.handleInput();
       this.checkWinCondition();
     }
-    if (this.net && ++this.ticks % PUBLISH_TICKS === 0) this.publish();
+    if (!this.net) return;
+    if (++this.ticks % PUBLISH_TICKS === 0) this.publish();
+    // A crashed peer never says goodbye; awareness would take 30s to notice
+    if (!STATUS[this.gameState] && performance.now() - this.lastRemoteAt > TIMEOUT_MS) {
+      console.log("[net] opponent silent, connection lost");
+      this.gameState = "disconnected";
+    }
   }
 
   updatePhysics() {
