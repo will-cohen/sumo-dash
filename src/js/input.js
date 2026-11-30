@@ -35,7 +35,7 @@ export class InputHandler {
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.code === "KeyR") this.resetRequested = true;
+      if (e.code === "KeyR" && e.target.tagName !== "INPUT") this.resetRequested = true; // not while typing
     });
   }
 

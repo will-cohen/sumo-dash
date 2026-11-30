@@ -18,7 +18,15 @@
         class="join-item input input-sm input-bordered w-80 text-center">
       <button class="join-item btn btn-sm btn-info w-28" data-action="game#copyInvite">Copy link</button>
     </div>
-    <aside id="tuning" class="absolute top-5 right-5 w-56 p-3 text-xs bg-slate-900/80 rounded-box"></aside>
+    <dialog id="nameDialog" class="modal">
+      <form method="dialog" class="modal-box flex flex-col gap-4">
+        <h2 class="text-lg font-bold">What's your name?</h2>
+        <input name="name" required maxlength="20" autofocus autocomplete="nickname"
+          class="input input-bordered" placeholder="Your name">
+        <button class="btn btn-info">Join game</button>
+      </form>
+    </dialog>
+    <aside id="tuning" class="hidden absolute top-5 right-5 w-56 p-3 text-xs bg-slate-900/80 rounded-box"></aside>
   </div>
 
   <script type="module" src="/js/bundle.js"></script>

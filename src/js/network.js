@@ -15,11 +15,12 @@ export function ensureRoom() {
 }
 
 export class NetworkSync {
-  constructor(room) {
+  constructor(room, name) {
     this.doc = new Y.Doc();
     this.provider = new WebrtcProvider(`sumo-dash-${room}`, this.doc, { signaling: [SIGNALING] });
     this.awareness = this.provider.awareness;
     this.match = this.doc.getMap("match");
+    this.awareness.setLocalStateField("name", name);
     this.provider.on("status", ({ connected }) => console.log("[net] signaling", connected ? "up" : "down", SIGNALING));
     this.awareness.on("change", ({ added, removed }) => {
       if (added.length || removed.length) console.log("[net] players", JSON.stringify(this.players()));

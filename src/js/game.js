@@ -25,18 +25,39 @@ export default class GameController extends Controller {
     await this.physics.init();
     this.setupGame();
     // Online by default; ?local is the hidden solo mode with the tuning panel
-    if (query.has("local")) mountTuningPanel(this.element.querySelector("#tuning"), () => this.applyPhysicsParams());
-    else this.goOnline(ensureRoom());
+    if (query.has("local")) this.showTuning();
+    else this.goOnline(ensureRoom(), await this.askName());
     this.start();
   }
 
-  goOnline(room) {
-    this.net = new NetworkSync(room);
+  // Local only: params tuned on one peer would desync the other
+  showTuning() {
+    const el = this.element.querySelector("#tuning");
+    el.classList.remove("hidden");
+    mountTuningPanel(el, () => this.applyPhysicsParams());
+  }
+
+  // Modal name prompt; remembered for next visit
+  askName() {
+    const dialog = this.element.querySelector("#nameDialog");
+    const input = dialog.querySelector("input");
+    input.value = localStorage.getItem("name") ?? "";
+    dialog.showModal();
+    return new Promise((resolve) =>
+      dialog.addEventListener("close", () => {
+        const name = input.value.trim() || "Player";
+        localStorage.setItem("name", name);
+        resolve(name);
+      }, { once: true }),
+    );
+  }
+
+  goOnline(room, name) {
+    this.net = new NetworkSync(room, name);
     this.net.onChange(() => this.onNetChange());
     const invite = this.element.querySelector("#invite");
     invite.querySelector("input").value = location.href;
     invite.classList.remove("hidden");
-    this.element.querySelector("#tuning").classList.add("hidden"); // local params would desync peers
     this.reset(); // waiting for opponent
   }
 
