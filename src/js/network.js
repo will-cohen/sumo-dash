@@ -1,26 +1,56 @@
-// CRDT-based network synchronization
-// Reuses architecture from Planning Poker
-// Stub: will be implemented in Phase 3
+// Peer-to-peer sync over Yjs + y-webrtc (same stack as Planning Poker).
+// Each peer owns its ball state (awareness, ephemeral); match round lives in the shared doc.
+import * as Y from "yjs";
+import { WebrtcProvider } from "y-webrtc";
+
+const query = new URLSearchParams(location.search);
+const SIGNALING = query.get("signaling") || `ws://${location.hostname}:4444`;
+
+export const roomFromUrl = () => new URLSearchParams(location.hash.slice(1)).get("room");
 
 export class NetworkSync {
-  constructor(peerId) {
-    this.peerId = peerId;
-    this.peer = null; // WebRTC peer
-    this.state = {}; // Local state
-    this.remoteState = {}; // Peer's state
-
-    // TODO: Initialize WebRTC connection
+  constructor(room) {
+    this.doc = new Y.Doc();
+    this.provider = new WebrtcProvider(`sumo-dash-${room}`, this.doc, { signaling: [SIGNALING] });
+    this.awareness = this.provider.awareness;
+    this.match = this.doc.getMap("match");
+    this.provider.on("status", ({ connected }) => console.log("[net] signaling", connected ? "up" : "down", SIGNALING));
+    this.awareness.on("change", () => console.log("[net] players", this.players()));
   }
 
-  connect(inviteLink) {
-    // TODO: Connect to peer via WebRTC
+  // First two clientIDs (sorted) are the players; slot = ball index, -1 if room full
+  players() {
+    return [...this.awareness.getStates().keys()].sort((a, b) => a - b).slice(0, 2);
   }
 
-  broadcastState(gameState) {
-    // TODO: Send game state to peer (CRDT-serialized)
+  slot() {
+    return this.players().indexOf(this.doc.clientID);
   }
 
-  mergeRemoteState(remoteState) {
-    // TODO: Merge peer's state with local state (CRDT merge)
+  opponent() {
+    const id = this.players().find((id) => id !== this.doc.clientID);
+    return id === undefined ? null : (this.awareness.getStates().get(id)?.ball ?? {});
+  }
+
+  publish(ball) {
+    this.awareness.setLocalStateField("ball", ball);
+  }
+
+  round() {
+    return this.match.get("round") ?? 0;
+  }
+
+  restart() {
+    this.match.set("round", this.round() + 1);
+  }
+
+  onChange(cb) {
+    this.awareness.on("change", cb);
+    this.match.observe(cb);
+  }
+
+  destroy() {
+    this.provider.destroy();
+    this.doc.destroy();
   }
 }
