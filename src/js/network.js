@@ -5,6 +5,7 @@ import { WebrtcProvider } from "y-webrtc";
 
 const query = new URLSearchParams(location.search);
 const SIGNALING = query.get("signaling") || `ws://${location.hostname}:4444`;
+const LAG_MS = Number(query.get("lag")) || 0; // debug: delay outgoing ball state
 
 export const roomFromUrl = () => new URLSearchParams(location.hash.slice(1)).get("room");
 
@@ -35,7 +36,9 @@ export class NetworkSync {
   }
 
   publish(ball) {
-    this.awareness.setLocalStateField("ball", ball);
+    const send = () => this.awareness.setLocalStateField("ball", ball);
+    if (LAG_MS) setTimeout(send, LAG_MS);
+    else send();
   }
 
   round() {
