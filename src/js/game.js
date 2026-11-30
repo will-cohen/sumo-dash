@@ -4,6 +4,8 @@ import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
 
+const STEP_MS = 1000 / 60;
+
 export default class GameController extends Controller {
   async connect() {
     this.canvas = this.element.querySelector("#gameCanvas");
@@ -57,13 +59,20 @@ export default class GameController extends Controller {
   }
 
   update() {
+    // Fixed 60 Hz simulation (matches Rapier's dt) regardless of display refresh rate
     const now = performance.now();
-    const deltaTime = (now - this.lastTime) / 1000;
+    this.acc = Math.min((this.acc ?? 0) + now - this.lastTime, 250);
     this.lastTime = now;
 
-    // Check game state
     if (this.input.consumeReset()) this.restart();
+    for (; this.acc >= STEP_MS; this.acc -= STEP_MS) this.tick();
 
+    this.render();
+
+    this.gameLoop = requestAnimationFrame(() => this.update());
+  }
+
+  tick() {
     this.countdown--;
     if (this.gameState === "countdown" && this.countdown <= 0) this.gameState = "playing";
 
@@ -72,10 +81,6 @@ export default class GameController extends Controller {
       this.handleInput();
       this.checkWinCondition();
     }
-
-    this.render();
-
-    this.gameLoop = requestAnimationFrame(() => this.update());
   }
 
   updatePhysics() {
