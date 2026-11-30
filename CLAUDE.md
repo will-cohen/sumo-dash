@@ -2,7 +2,7 @@
 
 **Always start here**: 
 
-Read the `adr/0001-tailwind-setup.md` first to understand the styling approach and conventions used in this project.
+Read the `adr/000-project-ethos.md` first to understand the guiding principles and overall architecture philosophy of the project.
 
 Then read relevant architecture decision records in the `adr/` folder to understand the context and constraints. 
 
