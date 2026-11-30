@@ -25,8 +25,9 @@ export default class GameController extends Controller {
   }
 
   setupGame() {
-    this.physics.createBall(-80, 0, 15); // player (ball 0)
-    this.physics.createBall(80, 0, 15); // opponent (ball 1)
+    this.physics.createBall(-80, 0, 15); // slot 0
+    this.physics.createBall(80, 0, 15); // slot 1
+    this.me ??= 0; // local player's ball index
     this.applyPhysicsParams();
 
     this.gameState = "countdown"; // countdown, playing, gameOver
@@ -93,9 +94,9 @@ export default class GameController extends Controller {
       // Cue accelerates from rest; impart its final speed on contact
       if (++this.strike.t < this.strike.total) return;
       const { dir, speed } = this.strike;
-      const { x, y } = this.physics.getBallState(0);
+      const { x, y } = this.physics.getBallState(this.me);
       this.hit = { x, y, dir }; // cue stays here while fading out
-      this.physics.applyVelocity(0, dir.x * speed, dir.y * speed);
+      this.physics.applyVelocity(this.me, dir.x * speed, dir.y * speed);
       this.strike = null;
       this.charge = 0;
       this.dashCooldown = params.cooldown;
@@ -103,7 +104,7 @@ export default class GameController extends Controller {
       this.charge = Math.min(this.charge + 1, params.maxCharge);
     } else if (this.charge > 0) {
       // Release: lock aim and start the forward stroke
-      const { x, y } = this.physics.getBallState(0);
+      const { x, y } = this.physics.getBallState(this.me);
       const { minDashSpeed: lo, maxDashSpeed: hi } = params;
       const speed = lo + (hi - lo) * this.chargeRatio();
       // Constant acceleration over the pull distance ends at `speed`: t = 2d/v (in 60 Hz frames)
@@ -127,7 +128,7 @@ export default class GameController extends Controller {
     const loser = [0, 1].find((i) => this.physics.checkBallOutOfBounds(i));
     if (loser === undefined) return;
     this.gameState = "gameOver";
-    this.winner = loser ? "player" : "opponent";
+    this.winner = loser === this.me ? "opponent" : "player";
   }
 
   // Large centered message, if any
@@ -164,9 +165,10 @@ export default class GameController extends Controller {
     this.cueAlpha = Math.min(Math.max(this.cueAlpha, 0), 1);
     if (this.gameState === "playing" && this.cueAlpha > 0) {
       const hit = this.dashCooldown > 0 && this.hit;
-      const { x, y } = hit || p1State;
+      const myState = this.me ? p2State : p1State;
+      const { x, y } = hit || myState;
       const dir = hit?.dir ?? this.strike?.dir ?? this.input.getAimDirection(x, y);
-      const tip = p1State.radius + (hit ? 0 : this.cueOffset());
+      const tip = myState.radius + (hit ? 0 : this.cueOffset());
       const len = 20;
       this.renderer.drawLine(
         x - dir.x * tip,
