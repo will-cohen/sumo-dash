@@ -1,4 +1,4 @@
-.PHONY: setup dev build test clean bundle
+.PHONY: setup dev build build-prod test clean bundle
 
 setup:
 	docker compose build
@@ -8,6 +8,10 @@ dev:
 
 build:
 	docker compose run --rm build
+
+# Native build without Docker (e.g. Netlify); expects deps installed
+build-prod:
+	npm run build
 
 test:
 	docker compose run --rm test

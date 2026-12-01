@@ -34,7 +34,7 @@ services:
       - ./.eleventy.js:/app/.eleventy.js
       - ./tailwind.config.js:/app/tailwind.config.js
       - ./postcss.config.js:/app/postcss.config.js
-    command: sh -c "mkdir -p dist/js && npx tailwindcss -i src/styles/main.css -o dist/styles/main.css && pnpm bundle && npx @11ty/eleventy --input=src --output=dist"
+    command: pnpm build
 
   test:
     build: .
