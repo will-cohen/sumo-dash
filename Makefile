@@ -9,8 +9,9 @@ dev:
 build:
 	docker compose run --rm build
 
-# Native build without Docker (e.g. Netlify); expects deps installed
-build-prod:
+# Native build without Docker (e.g. Netlify); clean install then build
+build-prod: clean
+	npm i
 	npm run build
 
 test:
@@ -20,4 +21,5 @@ bundle:
 	docker compose run --rm build pnpm bundle
 
 clean:
+	rm -rf node_modules/
 	rm -rf dist/
