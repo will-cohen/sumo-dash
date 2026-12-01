@@ -1,3 +1,0 @@
-[submodule "signaling-service"]
-	path = signaling-service
-	url = git@github.com-willcohen:will-cohen/signaling-service.git

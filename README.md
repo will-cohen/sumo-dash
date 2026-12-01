@@ -14,9 +14,10 @@ make dev
 
 Then open http://localhost:8080 for the landing page, or http://localhost:8080/game/ to play.
 
-For multiplayer, also start the signaling server at `ws://localhost:4444`:
+For multiplayer, also start the signaling server at `ws://localhost:4444`. It lives in a separate private repo; clone it into `signaling-service/` (gitignored) first:
 
 ```bash
+git clone git@github.com:will-cohen/signaling-service.git
 docker compose up -d signaling
 ```
 
@@ -39,7 +40,7 @@ src/              # Source files (HTML, CSS, JS)
     network.js    # CRDT sync layer
     ui.js         # UI state management
 
-signaling-service/ # WebRTC signaling server (git submodule, own README/ROADMAP)
+signaling-service/ # WebRTC signaling server (separate repo, cloned locally; gitignored)
 dist/             # Build output (11ty generated, not in git)
 Dockerfile        # Node.js dev environment
 docker-compose.yml # Services (signaling, dev, build)
@@ -65,7 +66,7 @@ Build production assets:
 make build
 ```
 
-Deploy `dist/` to Vercel, Netlify, or any static host. The signaling service is a long-running WebSocket server and is deployed separately; see [signaling-service/README.md](./signaling-service/README.md).
+Deploy `dist/` to Vercel, Netlify, or any static host. The signaling service is a long-running WebSocket server and is deployed separately; set `SIGNALING_URL` at build time to point the bundle at it.
 
 ## Architecture
 

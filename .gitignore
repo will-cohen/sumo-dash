@@ -8,3 +8,4 @@ dist/
 *.swo
 *~
 .vscode/settings.json
+signaling-service/
