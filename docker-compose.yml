@@ -5,6 +5,8 @@ services:
       - '4444:4444'
   dev:
     build: .
+    environment:
+      - SIGNALING_URL
     volumes:
       - ./src:/app/src
       - ./dist:/app/dist
@@ -24,6 +26,8 @@ services:
 
   build:
     build: .
+    environment:
+      - SIGNALING_URL
     volumes:
       - ./src:/app/src
       - ./dist:/app/dist

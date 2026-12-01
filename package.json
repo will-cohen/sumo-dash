@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "eleventy --serve --input=src --output=dist",
     "build": "eleventy --input=src --output=dist",
-    "bundle": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm",
-    "bundle:watch": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm --watch=forever",
+    "bundle": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm --define:__SIGNALING_URL__=\\\"${SIGNALING_URL:-}\\\"",
+    "bundle:watch": "esbuild src/js/main.js --bundle --outfile=dist/js/bundle.js --format=esm --watch=forever --define:__SIGNALING_URL__=\\\"${SIGNALING_URL:-}\\\"",
     "test": "echo 'No tests yet'"
   },
   "dependencies": {

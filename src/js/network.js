@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { WebrtcProvider } from "y-webrtc";
 
 const query = new URLSearchParams(location.search);
-const SIGNALING = query.get("signaling") || `ws://${location.hostname}:4444`;
+const SIGNALING = query.get("signaling") || __SIGNALING_URL__ || `ws://${location.hostname}:4444`;
 const LAG_MS = Number(query.get("lag")) || 0; // debug: delay outgoing ball state
 
 // Room from #room=…; a fresh visit gets a new room (its URL is the invite link)
