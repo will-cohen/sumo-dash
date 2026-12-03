@@ -6,8 +6,11 @@
   <title>Sumo Dash</title>
   <link rel="stylesheet" href="/styles/main.css">
 </head>
-<body class="m-0 p-0 bg-slate-950 text-white overflow-hidden">
-  <div id="app" data-controller="game" class="w-screen h-screen flex flex-col items-center justify-center gap-4 relative">
+<body class="m-0 p-0 h-screen flex flex-col bg-slate-950 text-white overflow-hidden">
+  <nav class="navbar min-h-0 px-4 py-2 bg-slate-900">
+    <a href="/" class="font-black tracking-tight text-lg">Sumo Dash</a>
+  </nav>
+  <div id="app" data-controller="game" class="flex-1 w-full flex flex-col items-center justify-center gap-4 relative">
     <div class="relative">
       <canvas id="gameCanvas" width="800" height="600"></canvas>
       <aside id="roster" class="hidden absolute top-0 right-full mr-4 w-44 p-3 text-sm bg-slate-900/80 rounded-box">
