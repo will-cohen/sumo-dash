@@ -23,45 +23,36 @@ export class CanvasRenderer {
     this.ctx.stroke();
   }
 
-  drawBall(x, y, radius, color = "#e94560") {
-    // Convert world coords to canvas coords
-    const screenX = this.centerX + x;
-    const screenY = this.centerY + y;
-
-    this.ctx.fillStyle = color;
-    this.ctx.beginPath();
-    this.ctx.arc(screenX, screenY, radius, 0, Math.PI * 2);
-    this.ctx.fill();
-
-    // Ball outline for visibility
-    this.ctx.strokeStyle = "rgba(233, 69, 96, 0.5)";
-    this.ctx.lineWidth = 1;
-    this.ctx.stroke();
+  drawBall(x, y, radius, color = "#e94560", highlight = false) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.arc(this.centerX + x, this.centerY + y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = highlight ? "rgba(255, 255, 255, 0.9)" : color;
+    ctx.lineWidth = highlight ? 3 : 1;
+    ctx.stroke();
   }
 
+  // Crosshair with a soft glow: a wide translucent stroke under a thin solid one (cheaper than shadowBlur)
   drawReticle(x, y, length = 30, color = "#00d4ff") {
-    const screenX = this.centerX + x;
-    const screenY = this.centerY + y;
-
-    this.ctx.strokeStyle = color;
-    this.ctx.lineWidth = 2;
-
-    // Crosshair
-    this.ctx.beginPath();
-    this.ctx.moveTo(screenX - length, screenY);
-    this.ctx.lineTo(screenX + length, screenY);
-    this.ctx.stroke();
-
-    this.ctx.beginPath();
-    this.ctx.moveTo(screenX, screenY - length);
-    this.ctx.lineTo(screenX, screenY + length);
-    this.ctx.stroke();
-
-    // Center dot
-    this.ctx.fillStyle = color;
-    this.ctx.beginPath();
-    this.ctx.arc(screenX, screenY, 3, 0, Math.PI * 2);
-    this.ctx.fill();
+    const ctx = this.ctx;
+    const sx = this.centerX + x;
+    const sy = this.centerY + y;
+    ctx.beginPath();
+    ctx.moveTo(sx - length, sy);
+    ctx.lineTo(sx + length, sy);
+    ctx.moveTo(sx, sy - length);
+    ctx.lineTo(sx, sy + length);
+    ctx.moveTo(sx + 3, sy);
+    ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.25;
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   drawLine(x1, y1, x2, y2, color = "#00d4ff", width = 3, alpha = 1) {

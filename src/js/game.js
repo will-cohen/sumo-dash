@@ -290,7 +290,7 @@ export default class GameController extends Controller {
     this.renderer.clear();
     this.renderer.drawArena(this.physics.getArenaRadius());
     const balls = [0, 1].map((slot) => this.physics.getBallState(slot));
-    balls.forEach((ball, slot) => this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot]));
+    balls.forEach((ball, slot) => this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot], slot === this.me));
     if (this.gameState === "playing") {
       const mouse = this.input.getMousePos();
       this.renderer.drawReticle(mouse.x, mouse.y);
