@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { WebrtcProvider } from "y-webrtc";
+import { MAX_PLAYERS } from "./match.js";
 
 export const SYNC_MS = 100;
 export const TIMEOUT_MS = 2000;
@@ -14,11 +15,12 @@ const LABELS = {
 };
 
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
-const pair = (value, check) => Array.isArray(value) && value.length === 2 && value.every(check);
+const list = (value, check, length = value?.length) => Array.isArray(value) && value.length === length &&
+  length >= 2 && length <= MAX_PLAYERS && value.every(check);
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y);
 const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
 const validSession = (value) => value && typeof value.id === "string" &&
-  pair(value.players, integer) && value.players[0] !== value.players[1];
+  list(value.players, integer) && new Set(value.players).size === value.players.length;
 
 export function validControl(value) {
   return value && direction(value.aim) && integer(value.charge) && value.charge <= 180;
@@ -28,20 +30,25 @@ export function validCommand(value) {
   return validControl(value) && value.charge > 0 && integer(value.seq) && value.seq > 0 && integer(value.tick);
 }
 
+// At game over every player but the winner is out; a draw (winner null) has everyone out.
 export function validSnapshot(value) {
+  const count = value?.players?.length;
   return value && integer(value.round) && integer(value.tick) &&
     Number.isInteger(value.countdown) && value.countdown >= -40 && value.countdown <= 180 &&
     ["countdown", "playing", "gameOver"].includes(value.phase) &&
-    (value.phase === "gameOver" ? [0, 1].includes(value.winner) : value.winner === null) &&
-    pair(value.acks, integer) &&
-    pair(value.balls, (ball) => point(ball) &&
-      ["vx", "vy", "angle", "av", "radius"].every((key) => Number.isFinite(ball[key])) && ball.radius === 15) &&
-    pair(value.players, (player) => validControl(player) &&
+    list(value.acks, integer, count) &&
+    list(value.balls, (ball) => point(ball) &&
+      ["vx", "vy", "angle", "av", "radius"].every((key) => Number.isFinite(ball[key])) && ball.radius === 15, count) &&
+    list(value.players, (player) => validControl(player) && typeof player.out === "boolean" &&
       integer(player.cooldown) && player.cooldown <= 120 &&
       Number.isFinite(player.cueAlpha) && player.cueAlpha >= 0 && player.cueAlpha <= 1 &&
       (player.hit === null || (point(player.hit) && direction(player.hit.dir))) &&
       (player.strike === null || (direction(player.strike.dir) &&
-        ["speed", "t", "total"].every((key) => Number.isFinite(player.strike[key]) && player.strike[key] >= 0))));
+        ["speed", "t", "total"].every((key) => Number.isFinite(player.strike[key]) && player.strike[key] >= 0))), count) &&
+    (value.phase === "gameOver"
+      ? (value.winner === null || (integer(value.winner) && value.winner < count)) &&
+        value.players.every((player, slot) => player.out === (slot !== value.winner))
+      : value.winner === null);
 }
 
 export function connectionOptions(url, configured = typeof __SIGNALING_URL__ === "undefined" ? "" : __SIGNALING_URL__) {

@@ -1,6 +1,7 @@
 import { params } from "./tuning.js";
 
 export const STEP_MS = 1000 / 60;
+export const MAX_PLAYERS = 5;
 const SPAWN = 80; // spawn circle radius (px)
 
 export class Match {

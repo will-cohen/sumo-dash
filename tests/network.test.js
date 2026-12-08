@@ -25,7 +25,7 @@ test("network inputs reject non-finite motion, invalid directions and malformed 
   assert.equal(Boolean(validCommand({ seq: -1, tick: 200, aim: { x: 1, y: 0 }, charge: 60 })), false);
 });
 
-test("snapshots require both complete ball and player states", async () => {
+test("snapshots require complete, equally sized ball and player states", async () => {
   const physics = new PhysicsEngine();
   await physics.init();
   try {
@@ -41,7 +41,30 @@ test("snapshots require both complete ball and player states", async () => {
     snapshot.phase = "gameOver";
     assert.equal(Boolean(validSnapshot(snapshot)), false);
     snapshot.winner = 0;
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    snapshot.players[1].out = true;
     assert.equal(Boolean(validSnapshot(snapshot)), true);
+    snapshot.winner = null;
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    snapshot.players[0].out = true;
+    assert.equal(Boolean(validSnapshot(snapshot)), true);
+    snapshot.winner = 2;
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    for (const count of [1, 6]) {
+      match.reset(0, count);
+      assert.equal(Boolean(validSnapshot(match.snapshot())), false);
+    }
+    for (const count of [3, 5]) {
+      match.reset(0, count);
+      const group = match.snapshot();
+      assert.equal(Boolean(validSnapshot(group)), true);
+      group.acks.pop();
+      assert.equal(Boolean(validSnapshot(group)), false);
+    }
+    match.reset(0, 4);
+    const group = match.snapshot();
+    group.players[2].out = "no";
+    assert.equal(Boolean(validSnapshot(group)), false);
   } finally {
     physics.reset();
   }
