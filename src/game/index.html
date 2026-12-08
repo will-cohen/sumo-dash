@@ -6,14 +6,14 @@
   <title>Sumo Dash</title>
   <link rel="stylesheet" href="/styles/main.css">
 </head>
-<body class="m-0 p-0 h-screen flex flex-col bg-slate-950 text-white overflow-hidden">
+<body class="m-0 p-0 min-h-screen flex flex-col bg-slate-950 text-white">
   <nav class="navbar min-h-0 px-4 py-2 bg-slate-900">
     <a href="/" class="font-black tracking-tight text-lg">Sumo Dash</a>
   </nav>
-  <div id="app" data-controller="game" class="flex-1 w-full flex flex-col items-center justify-center gap-4 relative">
+  <div id="app" data-controller="game" class="flex-1 w-full flex flex-col items-center justify-center gap-4 px-4 py-4 relative">
     <div class="relative">
       <canvas id="gameCanvas" width="800" height="600"></canvas>
-      <aside id="roster" class="hidden absolute top-0 right-full mr-4 w-44 p-3 text-sm bg-slate-900/80 rounded-box">
+      <aside id="roster" class="hidden mx-auto mt-2 lg:mt-0 lg:absolute lg:top-0 lg:right-full lg:mr-4 w-44 p-3 text-sm bg-slate-900/80 rounded-box">
         <h2 class="font-bold mb-2">Players</h2>
         <ul class="flex flex-col gap-1"></ul>
       </aside>
@@ -21,7 +21,11 @@
     <p class="text-sm text-blue-400 text-center">
       Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart.
     </p>
-    <button class="btn btn-sm btn-outline btn-info" data-action="game#restart">Restart (R)</button>
+    <p id="connectionStatus" role="status" aria-live="polite" class="text-sm text-center">Loading…</p>
+    <div class="flex gap-2">
+      <button id="restart" class="btn btn-sm btn-outline btn-info" data-action="game#restart" disabled>Restart (R)</button>
+      <a id="newRoom" href="/game/" class="hidden btn btn-sm btn-info">New room</a>
+    </div>
     <div id="invite" class="hidden join">
       <input readonly aria-label="Invite link" data-action="click->game#copyInvite"
         class="join-item input input-sm input-bordered w-80 text-center">

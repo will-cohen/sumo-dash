@@ -3,42 +3,53 @@ import { PhysicsEngine } from "./physics.js";
 import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
-import { NetworkSync, ensureRoom } from "./network.js";
+import { Match, STEP_MS } from "./match.js";
+import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
-const STEP_MS = 1000 / 60;
-const query = new URLSearchParams(location.search);
-const PUBLISH_TICKS = 6; // 100 ms sync interval
-const TIMEOUT_MS = 2000; // opponent silent this long = connection lost
-const COLORS = ["#e94560", "#16c784"]; // by slot
-const STATUS = { waiting: "Waiting for opponent…", disconnected: "Connection lost", full: "Room full" };
+const COLORS = ["#e94560", "#16c784"];
 
 export default class GameController extends Controller {
   async connect() {
+    this.active = true;
+    this.net = null;
+    this.roundKey = null;
+    this.connectionError = null;
+    this.events = new AbortController();
     this.canvas = this.element.querySelector("#gameCanvas");
-
-    // Initialize systems
     this.physics = new PhysicsEngine();
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
-    this.me = 0; // local player's ball index
-    this.ticks = 0;
-
-    await this.physics.init();
-    this.setupGame();
-    // Online by default; ?local is the hidden solo mode with the tuning panel
-    if (query.has("local")) this.showTuning();
-    else this.goOnline(ensureRoom(), await this.askName());
-    this.start();
+    this.me = 0;
+    this.gameState = "loading";
+    const physics = this.physics;
+    try {
+      await physics.init();
+      if (!this.active || this.physics !== physics) return physics.reset();
+      this.match = new Match(this.physics);
+      this.reset(0);
+      const url = new URL(location.href);
+      if (url.searchParams.has("local")) {
+        const tuning = this.element.querySelector("#tuning");
+        tuning.classList.remove("hidden");
+        mountTuningPanel(tuning, () => this.match.applyParams());
+      } else {
+        const options = connectionOptions(url);
+        const room = ensureRoom();
+        const name = await this.askName();
+        if (!this.active || this.physics !== physics) return;
+        if (typeof RTCPeerConnection !== "function") throw new Error("This browser does not support WebRTC");
+        this.goOnline(room, name, options);
+      }
+      this.start();
+    } catch (error) {
+      console.error("[game] initialization failed", error);
+      this.connectionError = error.message;
+      this.gameState = "error";
+      this.renderStatus();
+      if (this.match && this.active) this.start();
+    }
   }
 
-  // Local only: params tuned on one peer would desync the other
-  showTuning() {
-    const el = this.element.querySelector("#tuning");
-    el.classList.remove("hidden");
-    mountTuningPanel(el, () => this.applyPhysicsParams());
-  }
-
-  // Modal name prompt; remembered for next visit
   askName() {
     const dialog = this.element.querySelector("#nameDialog");
     const input = dialog.querySelector("input");
@@ -49,18 +60,17 @@ export default class GameController extends Controller {
         const name = input.value.trim() || "Player";
         localStorage.setItem("name", name);
         resolve(name);
-      }, { once: true }),
+      }, { once: true, signal: this.events.signal }),
     );
   }
 
-  goOnline(room, name) {
-    this.net = new NetworkSync(room, name);
-    this.net.onChange(() => this.onNetChange());
+  goOnline(room, name, options) {
+    this.net = new NetworkSync(room, name, options);
     const invite = this.element.querySelector("#invite");
     invite.querySelector("input").value = location.href;
     invite.classList.remove("hidden");
     this.element.querySelector("#roster").classList.remove("hidden");
-    this.reset(); // waiting for opponent
+    this.net.onChange(() => this.onNetChange());
   }
 
   async copyInvite() {
@@ -69,49 +79,60 @@ export default class GameController extends Controller {
     input.select();
     try {
       await navigator.clipboard.writeText(input.value);
-    } catch {
-      document.execCommand("copy"); // Clipboard API needs a secure context (fails on http LAN IPs)
+      button.textContent = "Copied!";
+    } catch (error) {
+      console.warn("[game] clipboard unavailable; copy the selected link manually", error);
+      button.textContent = "Copy manually";
+      this.element.querySelector("#connectionStatus").textContent = "Select the invite link and copy it manually.";
     }
-    button.textContent = "Copied!";
-    setTimeout(() => (button.textContent = "Copy link"), 1500);
+    clearTimeout(this.copyTimer);
+    this.copyTimer = setTimeout(() => (button.textContent = "Copy link"), 1500);
   }
 
-  // Any presence, ball or round change from the shared doc
   onNetChange() {
     this.renderRoster();
     const slot = this.net.slot();
-    if (slot < 0) return void (this.gameState = "full");
-    const opp = this.net.opponent();
-    if (!opp) {
-      if (STATUS[this.gameState]) return;
-      console.log("[net] opponent left");
-      return void (this.gameState = "disconnected");
+    const session = this.net.session();
+    if (session && slot >= 0) {
+      const key = `${session.id}:${this.net.round()}`;
+      if (key !== this.roundKey) {
+        this.roundKey = key;
+        this.me = slot;
+        console.log("[game] round", { round: this.net.round(), slot });
+        this.reset(this.net.round());
+      }
     }
-    if (opp === this.lastRemote && this.round === this.net.round()) return; // nothing new from the opponent
-    if (this.gameState === "disconnected") {
-      this.gameState = "waiting";
-      return this.net.restart(); // resync both peers; the round change lands back here
+    this.gameState = this.net.state === "ready" ? this.match.phase : this.net.state;
+    const remote = this.net.opponent();
+    if (slot >= 0 && this.net.state === "ready" && remote?.session === session?.id &&
+      remote.round === this.match.round && remote.game) {
+      if (slot === 0) {
+        const { kind, control, commands } = remote.game;
+        if (kind !== "input" || !validControl(control) || !Array.isArray(commands) ||
+          commands.length > 32 || !commands.every(validCommand)) {
+          return this.net.fail("Invalid player input received");
+        }
+        this.remoteInput = remote.game;
+      } else {
+        const { kind, snapshot } = remote.game;
+        if (kind !== "snapshot" || !validSnapshot(snapshot)) return this.net.fail("Invalid game state received");
+        if (snapshot.round === this.match.round && snapshot.tick > (this.lastSnapshot?.tick ?? -1)) {
+          this.pending = this.pending.filter((command) => command.seq > snapshot.acks[this.me]);
+          this.match.reconcile(snapshot, this.me, this.pending);
+          this.lastSnapshot = snapshot;
+          this.match.setControl(this.me, this.localControl);
+          this.gameState = this.match.phase;
+        }
+      }
     }
-    if (slot !== this.me || this.round !== this.net.round() || STATUS[this.gameState]) {
-      console.log("[net] new round", JSON.stringify({ slot, round: this.net.round() }));
-      this.me = slot;
-      this.reset();
-    }
-    // Opponent owns its ball: take its state as authoritative
-    if (opp.round === this.round && "x" in opp) {
-      this.physics.setBallState(this.them, opp);
-      this.remoteLost = opp.lost;
-      this.lastRemoteAt = performance.now();
-    }
-    this.lastRemote = opp;
+    this.renderStatus();
   }
 
   renderRoster() {
     const roster = this.net.roster();
     const key = JSON.stringify(roster);
-    if (key === this.rosterKey) return; // ball updates fire this 10x/s
+    if (key === this.rosterKey) return;
     this.rosterKey = key;
-    // textContent only: names come from peers
     this.element.querySelector("#roster ul").replaceChildren(
       ...roster.map(({ name, slot, me }) => {
         const li = document.createElement("li");
@@ -124,219 +145,156 @@ export default class GameController extends Controller {
         label.textContent = name;
         const tag = document.createElement("span");
         tag.className = "ml-auto text-xs text-slate-400 shrink-0";
-        tag.textContent = [me && "you", slot < 0 && "watching"].filter(Boolean).join(", ");
+        tag.textContent = [me && "you", slot < 0 && "room full"].filter(Boolean).join(", ");
         li.append(dot, label, tag);
         return li;
       }),
     );
   }
 
-  publish() {
-    const { x, y, vx, vy } = this.physics.getBallState(this.me);
-    this.net?.publish({ t: this.ticks, round: this.round, x, y, vx, vy, lost: this.physics.checkBallOutOfBounds(this.me) });
+  publish(immediate = false) {
+    if (!this.net || !this.roundKey || this.net.slot() < 0) return;
+    this.net.publish(this.me === 0
+      ? { kind: "snapshot", snapshot: this.match.snapshot() }
+      : { kind: "input", control: this.localControl, commands: [...this.pending] }, immediate);
   }
 
   restart() {
     if (this.net) this.net.restart();
-    else this.reset();
+    else if (this.match && !this.connectionError) this.reset(this.match.round + 1);
   }
 
-  reset() {
-    this.physics.clearBalls();
-    this.setupGame();
-  }
-
-  setupGame() {
-    this.physics.createBall(-80, 0, 15); // slot 0
-    this.physics.createBall(80, 0, 15); // slot 1
-    this.them = 1 - this.me;
-    this.applyPhysicsParams();
-
-    // countdown, playing, gameOver; online also waiting, disconnected, full
-    this.gameState = this.net && !this.net.opponent() ? "waiting" : "countdown";
-    this.round = this.net?.round();
-    this.remoteLost = false;
-    this.lastRemoteAt = performance.now();
-    this.countdown = 180; // frames: 3, 2, 1, then "Play" while it runs negative
-    this.winner = null;
-    this.dashCooldown = 0;
-    this.charge = 0; // frames the dash button has been held
-    this.strike = null; // active forward stroke after release
-    this.cueAlpha = 1;
-  }
-
-  applyPhysicsParams() {
-    const { friction, restitution, damping, playerMass, opponentMass, arenaRadius } = params;
-    [playerMass, opponentMass].forEach((mass, i) =>
-      this.physics.setBallProps(i, { mass, friction, restitution, damping }),
-    );
-    this.physics.arenaRadius = arenaRadius;
-  }
-
-  chargeRatio() {
-    return Math.min(this.charge / params.maxCharge, 1);
+  reset(round) {
+    this.match.reset(round);
+    this.charge = 0;
+    this.sequence = 0;
+    this.pending = [];
+    this.remoteInput = null;
+    this.lastSnapshot = null;
+    this.localControl = { aim: { x: this.me ? -1 : 1, y: 0 }, charge: 0 };
+    this.input.reset();
+    this.gameState = this.net && this.net.state !== "ready" ? this.net.state : this.match.phase;
+    this.publish(true);
+    this.renderStatus();
   }
 
   start() {
     this.lastTime = performance.now();
+    this.acc = 0;
     this.gameLoop = requestAnimationFrame(() => this.update());
   }
 
   update() {
-    // Fixed 60 Hz simulation (matches Rapier's dt) regardless of display refresh rate
     const now = performance.now();
-    this.acc = Math.min((this.acc ?? 0) + now - this.lastTime, 250);
+    this.acc = Math.min(this.acc + now - this.lastTime, 250);
     this.lastTime = now;
-
     if (this.input.consumeReset()) this.restart();
     for (; this.acc >= STEP_MS; this.acc -= STEP_MS) this.tick();
-
     this.render();
-
     this.gameLoop = requestAnimationFrame(() => this.update());
   }
 
-  tick() {
-    this.countdown--;
-    if (this.gameState === "countdown" && this.countdown <= 0) this.gameState = "playing";
-
-    if (this.gameState === "playing") {
-      this.updatePhysics();
-      this.handleInput();
-      this.checkWinCondition();
-    }
-    if (!this.net) return;
-    if (++this.ticks % PUBLISH_TICKS === 0) this.publish();
-    // A crashed peer never says goodbye; awareness would take 30s to notice
-    if (!STATUS[this.gameState] && performance.now() - this.lastRemoteAt > TIMEOUT_MS) {
-      console.log("[net] opponent silent, connection lost");
-      this.gameState = "disconnected";
-    }
-  }
-
-  updatePhysics() {
-    this.physics.step();
-
-    // Dash cooldown
-    if (this.dashCooldown > 0) {
-      this.dashCooldown--;
-    }
-  }
-
-  handleInput() {
-    if (this.dashCooldown > 0) return;
-
-    if (this.strike) {
-      // Cue accelerates from rest; impart its final speed on contact
-      if (++this.strike.t < this.strike.total) return;
-      const { dir, speed } = this.strike;
-      const { x, y } = this.physics.getBallState(this.me);
-      this.hit = { x, y, dir }; // cue stays here while fading out
-      this.physics.applyVelocity(this.me, dir.x * speed, dir.y * speed);
-      this.strike = null;
+  captureInput() {
+    const player = this.match.players[this.me];
+    const { x, y } = this.physics.getBallState(this.me);
+    const aim = this.input.getAimDirection(x, y);
+    let command;
+    if (this.match.phase !== "playing" || player.cooldown || player.strike) this.charge = 0;
+    else if (this.input.isDashPressed()) this.charge = Math.min(this.charge + 1, params.maxCharge);
+    else if (this.charge > 0) {
+      command = { seq: ++this.sequence, tick: this.match.tick, aim, charge: this.charge };
+      if (this.net && this.me === 1) this.pending.push(command);
+      this.match.dash(this.me, command);
       this.charge = 0;
-      this.dashCooldown = params.cooldown;
-      this.publish(); // don't wait for the next sync tick
-    } else if (this.input.isDashPressed()) {
-      this.charge = Math.min(this.charge + 1, params.maxCharge);
-    } else if (this.charge > 0) {
-      // Release: lock aim and start the forward stroke
-      const { x, y } = this.physics.getBallState(this.me);
-      const { minDashSpeed: lo, maxDashSpeed: hi } = params;
-      const speed = lo + (hi - lo) * this.chargeRatio();
-      // Constant acceleration over the pull distance ends at `speed`: t = 2d/v (in 60 Hz frames)
-      const total = speed && (120 * this.pull()) / speed;
-      this.strike = { dir: this.input.getAimDirection(x, y), speed, t: 0, total };
     }
+    this.localControl = { aim, charge: this.charge };
+    this.match.setControl(this.me, this.localControl);
+    return Boolean(command);
   }
 
-  // Gap between cue tip and ball: grows with charge
-  pull() {
-    return 4 + params.maxPull * this.chargeRatio();
+  tick() {
+    if (this.connectionError || (this.net && (this.net.state !== "ready" || (this.me === 1 && !this.lastSnapshot)))) return;
+    const phase = this.match.phase;
+    const ack = this.match.acks[1];
+    const command = this.captureInput();
+    if (this.me === 0 && this.remoteInput) {
+      this.match.setControl(1, this.remoteInput.control);
+      for (const dash of this.remoteInput.commands) this.match.dash(1, dash);
+    }
+    this.match.step(!this.net || this.me === 0);
+    this.gameState = this.match.phase;
+    this.publish(command || phase !== this.match.phase || ack !== this.match.acks[1]);
+    if (phase !== this.match.phase) this.renderStatus();
   }
 
-  // Closes quadratically during the strike (constant acceleration)
-  cueOffset() {
-    const s = this.strike;
-    return s ? this.pull() * (1 - (s.t / s.total) ** 2) : this.pull();
-  }
-
-  checkWinCondition() {
-    // Online, only the owner decides whether its ball is out
-    const out = (i) => (this.net && i === this.them ? this.remoteLost : this.physics.checkBallOutOfBounds(i));
-    const loser = [0, 1].find(out);
-    if (loser === undefined) return;
-    this.gameState = "gameOver";
-    this.winner = loser === this.me ? "opponent" : "player";
-    this.publish();
-  }
-
-  // Large centered message, if any
   bannerText() {
-    if (STATUS[this.gameState]) return STATUS[this.gameState];
-    if (this.gameState === "gameOver") return this.winner === "player" ? "You win!" : "Opponent wins!";
-    if (this.countdown > 0) return String(Math.ceil(this.countdown / 60));
-    if (this.countdown > -40) return "Play";
+    if (this.connectionError || this.net?.state === "error") return "Connection error";
+    if (this.net && this.net.state !== "ready") return this.net.statusText;
+    if (this.match.phase === "gameOver") return this.match.winner === this.me ? "You win!" : "Opponent wins!";
+    if (this.match.countdown > 0) return String(Math.ceil(this.match.countdown / 60));
+    if (this.match.countdown > -40) return "Play";
+  }
+
+  renderStatus() {
+    const status = this.element.querySelector("#connectionStatus");
+    const text = this.connectionError ?? (this.net && this.net.state !== "ready"
+      ? this.net.statusText
+      : this.match?.phase === "gameOver" ? this.bannerText()
+        : this.match?.phase === "playing" ? "Playing" : "Round starting…");
+    if (status.textContent !== text) status.textContent = text;
+    status.dataset.state = this.connectionError ? "error" : this.net?.state ?? this.gameState;
+    this.element.querySelector("#restart").disabled = Boolean(this.connectionError ||
+      (this.net && (this.net.state !== "ready" || this.net.slot() < 0)));
+    const newRoom = this.element.querySelector("#newRoom");
+    newRoom.classList.toggle("hidden", !this.connectionError && !["error", "disconnected", "full"].includes(this.net?.state));
+    newRoom.href = `${location.pathname}${location.search}`;
+  }
+
+  drawCue(slot, ball) {
+    const player = this.match.players[slot];
+    if (!player.cueAlpha) return;
+    const hit = player.cooldown && player.hit;
+    const { x, y } = hit || ball;
+    const dir = hit?.dir ?? player.strike?.dir ?? player.aim;
+    const ratio = Math.min(player.charge / params.maxCharge, 1);
+    const pull = 4 + params.maxPull * ratio;
+    const stroke = player.strike;
+    const offset = stroke ? pull * (1 - (stroke.t / (stroke.total || 1)) ** 2) : pull;
+    const tip = ball.radius + (hit ? 0 : offset);
+    this.renderer.drawLine(
+      x - dir.x * tip, y - dir.y * tip,
+      x - dir.x * (tip + 20), y - dir.y * (tip + 20),
+      ratio >= 1 ? "#ffd166" : slot === this.me ? "#00d4ff" : COLORS[slot],
+      20, player.cueAlpha,
+    );
   }
 
   render() {
-    // Clear canvas
     this.renderer.clear();
-
-    // Draw game elements
-    const arenaRadius = this.physics.getArenaRadius();
-    this.renderer.drawArena(arenaRadius);
-
-    // Draw balls
-    const p1State = this.physics.getBallState(0);
-    const p2State = this.physics.getBallState(1);
-
-    this.renderer.drawBall(p1State.x, p1State.y, p1State.radius, COLORS[0]);
-    this.renderer.drawBall(p2State.x, p2State.y, p2State.radius, COLORS[1]);
-
-    // Draw aiming reticle (from player ball toward mouse)
-    const mousePos = this.input.getMousePos();
+    this.renderer.drawArena(this.physics.getArenaRadius());
+    const balls = [0, 1].map((slot) => this.physics.getBallState(slot));
+    balls.forEach((ball, slot) => this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot]));
     if (this.gameState === "playing") {
-      this.renderer.drawReticle(mousePos.x, mousePos.y);
+      const mouse = this.input.getMousePos();
+      this.renderer.drawReticle(mouse.x, mouse.y);
+      balls.forEach((ball, slot) => {
+        if (this.net || slot === this.me) this.drawCue(slot, ball);
+      });
     }
-
-    // Pool cue behind the player, opposite the aim; fades out during cooldown
-    const step = 1 / params.cueFade;
-    this.cueAlpha += this.dashCooldown === 0 ? step : -step;
-    this.cueAlpha = Math.min(Math.max(this.cueAlpha, 0), 1);
-    if (this.gameState === "playing" && this.cueAlpha > 0) {
-      const hit = this.dashCooldown > 0 && this.hit;
-      const myState = this.me ? p2State : p1State;
-      const { x, y } = hit || myState;
-      const dir = hit?.dir ?? this.strike?.dir ?? this.input.getAimDirection(x, y);
-      const tip = myState.radius + (hit ? 0 : this.cueOffset());
-      const len = 20;
-      this.renderer.drawLine(
-        x - dir.x * tip,
-        y - dir.y * tip,
-        x - dir.x * (tip + len),
-        y - dir.y * (tip + len),
-        this.chargeRatio() >= 1 ? "#ffd166" : "#00d4ff",
-        20,
-        this.cueAlpha,
-      );
-    }
-
-    // Draw HUD
-    const fps = this.renderer.frame();
-    const you = this.net && this.gameState !== "full" ? `You: ${this.me ? "green" : "red"} | ` : "";
-    const hud = `${you}FPS: ${fps} | Cooldown: ${Math.max(0, this.dashCooldown)} | Charge: ${Math.round(this.chargeRatio() * 100)}%`;
-    this.renderer.drawHUD(hud);
-
+    const player = this.match.players[this.me];
+    const you = this.net && this.net.slot() >= 0 ? `You: ${this.me ? "green" : "red"} | ` : "";
+    this.renderer.drawHUD(`${you}FPS: ${this.renderer.frame()} | Cooldown: ${player.cooldown} | Charge: ${Math.round(player.charge / params.maxCharge * 100)}%`);
     const banner = this.bannerText();
     if (banner) this.renderer.drawStatus(banner);
   }
 
   disconnect() {
-    if (this.gameLoop) {
-      cancelAnimationFrame(this.gameLoop);
-    }
-    this.physics.reset();
+    this.active = false;
+    this.events.abort();
+    clearTimeout(this.copyTimer);
+    cancelAnimationFrame(this.gameLoop);
+    this.input.destroy();
     this.net?.destroy();
+    this.physics.reset();
   }
 }

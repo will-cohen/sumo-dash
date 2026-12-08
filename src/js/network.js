@@ -1,77 +1,283 @@
-// Peer-to-peer sync over Yjs + y-webrtc (same stack as Planning Poker).
-// Each peer owns its ball state (awareness, ephemeral); match round lives in the shared doc.
 import * as Y from "yjs";
 import { WebrtcProvider } from "y-webrtc";
 
-const query = new URLSearchParams(location.search);
-const SIGNALING = query.get("signaling") || __SIGNALING_URL__ || `ws://${location.hostname}:4444`;
-const LAG_MS = Number(query.get("lag")) || 0; // debug: delay outgoing ball state
+export const SYNC_MS = 100;
+export const TIMEOUT_MS = 2000;
+const CONNECT_MS = 10000;
+const PROTOCOL = 2;
+const LABELS = {
+  connecting: "Connecting…",
+  waiting: "Waiting for opponent…",
+  ready: "Connected",
+  disconnected: "Connection lost",
+  full: "Room full",
+};
 
-// Room from #room=…; a fresh visit gets a new room (its URL is the invite link)
+const integer = (value) => Number.isSafeInteger(value) && value >= 0;
+const pair = (value, check) => Array.isArray(value) && value.length === 2 && value.every(check);
+const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y);
+const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
+const validSession = (value) => value && typeof value.id === "string" &&
+  pair(value.players, integer) && value.players[0] !== value.players[1];
+
+export function validControl(value) {
+  return value && direction(value.aim) && integer(value.charge) && value.charge <= 180;
+}
+
+export function validCommand(value) {
+  return validControl(value) && value.charge > 0 && integer(value.seq) && value.seq > 0 && integer(value.tick);
+}
+
+export function validSnapshot(value) {
+  return value && integer(value.round) && integer(value.tick) &&
+    Number.isInteger(value.countdown) && value.countdown >= -40 && value.countdown <= 180 &&
+    ["countdown", "playing", "gameOver"].includes(value.phase) &&
+    (value.phase === "gameOver" ? [0, 1].includes(value.winner) : value.winner === null) &&
+    pair(value.acks, integer) &&
+    pair(value.balls, (ball) => point(ball) &&
+      ["vx", "vy", "angle", "av", "radius"].every((key) => Number.isFinite(ball[key])) && ball.radius === 15) &&
+    pair(value.players, (player) => validControl(player) &&
+      integer(player.cooldown) && player.cooldown <= 120 &&
+      Number.isFinite(player.cueAlpha) && player.cueAlpha >= 0 && player.cueAlpha <= 1 &&
+      (player.hit === null || (point(player.hit) && direction(player.hit.dir))) &&
+      (player.strike === null || (direction(player.strike.dir) &&
+        ["speed", "t", "total"].every((key) => Number.isFinite(player.strike[key]) && player.strike[key] >= 0))));
+}
+
+export function connectionOptions(url, configured = typeof __SIGNALING_URL__ === "undefined" ? "" : __SIGNALING_URL__) {
+  const signaling = new URL(url.searchParams.get("signaling") || configured || `ws://${url.hostname}:4444`);
+  if (!["ws:", "wss:"].includes(signaling.protocol)) throw new Error("Signaling URL must use ws:// or wss://");
+  if (url.protocol === "https:" && signaling.protocol !== "wss:") {
+    throw new Error("Online play on HTTPS requires a secure wss:// signaling URL");
+  }
+  const lag = Number(url.searchParams.get("lag") ?? 0);
+  if (!Number.isFinite(lag) || lag < 0 || lag > 2147483647) {
+    throw new Error("Network lag must be a non-negative number within the timer range");
+  }
+  return { signaling: signaling.href, lag };
+}
+
 export function ensureRoom() {
-  const room = new URLSearchParams(location.hash.slice(1)).get("room") ?? Math.random().toString(36).slice(2, 10);
-  history.replaceState(null, "", `#room=${room}`);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const room = hash.get("room") ?? crypto.randomUUID();
+  if (!/^[\w-]{1,64}$/.test(room)) throw new Error("Invalid room name");
+  hash.set("room", room);
+  history.replaceState(null, "", `#${hash}`);
   return room;
 }
 
 export class NetworkSync {
-  constructor(room, name) {
+  constructor(room, name, { signaling, lag }) {
     this.doc = new Y.Doc();
-    this.provider = new WebrtcProvider(`sumo-dash-${room}`, this.doc, { signaling: [SIGNALING] });
+    this.provider = new WebrtcProvider(`sumo-dash-${room}`, this.doc, {
+      signaling: [signaling],
+      filterBcConns: false,
+    });
     this.awareness = this.provider.awareness;
     this.match = this.doc.getMap("match");
-    this.awareness.setLocalState({ name, joinedAt: Date.now() });
-    this.provider.on("status", ({ connected }) => console.log("[net] signaling", connected ? "up" : "down", SIGNALING));
-    this.awareness.on("change", ({ added, removed }) => {
-      if (added.length || removed.length) console.log("[net] players", JSON.stringify(this.players()));
+    this.metadata = { protocol: PROTOCOL, name, joinedAt: Date.now() };
+    this.lag = lag;
+    this.createdAt = performance.now();
+    this.lastSeen = new Map();
+    this.listeners = new Set();
+    this.delays = new Set();
+    this.heartbeat = 0;
+    this.state = "connecting";
+    this.rtcPeers = [];
+    this.handleAwareness = ({ added, updated, removed }) => {
+      for (const id of [...added, ...updated]) {
+        if (id !== this.doc.clientID) this.lastSeen.set(id, performance.now());
+      }
+      if (this.established && removed.some((id) => this.session()?.players.includes(id))) {
+        this.fail("Connection lost", "disconnected");
+      }
+      this.changed();
+    };
+    this.handleMatch = () => this.changed();
+    this.awareness.on("update", this.handleAwareness);
+    this.match.observe(this.handleMatch);
+    this.provider.on("synced", ({ synced }) => {
+      this.synced = synced;
+      this.changed();
     });
+    this.provider.on("peers", ({ webrtcPeers }) => {
+      this.rtcPeers = webrtcPeers;
+      if (webrtcPeers.length && !this.discoveredAt) this.discoveredAt = performance.now();
+      this.changed();
+    });
+    this.awareness.setLocalState(this.metadata);
+    this.timer = setInterval(() => this.send(), SYNC_MS);
   }
 
-  // First two to join are the players, so latecomers can't take a seat; slot = ball index, -1 if room full
-  players() {
-    const states = this.awareness.getStates();
-    const joined = (id) => states.get(id).joinedAt ?? Infinity;
-    return [...states.keys()].sort((a, b) => joined(a) - joined(b) || a - b).slice(0, 2);
+  session() {
+    const session = this.match.get("session");
+    return validSession(session) ? session : null;
   }
 
-  // Everyone in the room, players first: [{ name, slot, me }]
-  roster() {
-    const players = this.players();
+  candidates() {
     return [...this.awareness.getStates()]
-      .map(([id, s]) => ({ name: s.name ?? "…", slot: players.indexOf(id), me: id === this.doc.clientID }))
-      .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
+      .filter(([, state]) => state.protocol === PROTOCOL && Number.isFinite(state.joinedAt))
+      .sort(([a, first], [b, second]) => first.joinedAt - second.joinedAt || a - b)
+      .map(([id]) => id);
+  }
+
+  players() {
+    return this.session()?.players ?? this.candidates().slice(0, 2);
   }
 
   slot() {
     return this.players().indexOf(this.doc.clientID);
   }
 
-  opponent() {
-    const id = this.players().find((id) => id !== this.doc.clientID);
-    return id === undefined ? null : (this.awareness.getStates().get(id)?.ball ?? {});
+  roster() {
+    const players = this.players();
+    return [...this.awareness.getStates()]
+      .map(([id, state]) => ({
+        name: typeof state.name === "string" ? state.name.slice(0, 20) : "Player",
+        slot: players.indexOf(id),
+        me: id === this.doc.clientID,
+      }))
+      .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
   }
 
-  publish(ball) {
-    const send = () => this.awareness.setLocalStateField("ball", ball);
-    if (LAG_MS) setTimeout(send, LAG_MS);
-    else send();
+  opponent() {
+    const id = this.session()?.players.find((player) => player !== this.doc.clientID);
+    return this.awareness.getStates().get(id);
   }
 
   round() {
-    return this.match.get("round") ?? 0;
+    const round = this.match.get("round") ?? 0;
+    return integer(round) ? round : 0;
+  }
+
+  changed() {
+    if (this.destroyed) return;
+    const session = this.match.get("session");
+    if ((session !== undefined && !validSession(session)) || !integer(this.match.get("round") ?? 0)) {
+      return this.fail("Invalid room state received");
+    }
+    if ([...this.awareness.getStates()].some(([id, state]) => id !== this.doc.clientID &&
+      (!session || session.players.includes(id)) && state.protocol !== PROTOCOL)) {
+      return this.fail("Incompatible game version; reload both players");
+    }
+    if (!session && this.synced && !this.failure) {
+      const players = this.candidates().slice(0, 2);
+      if (players.length === 2 && players[0] === this.doc.clientID) {
+        this.doc.transact(() => {
+          this.match.set("session", { id: crypto.randomUUID(), players });
+          this.match.set("round", 0);
+        });
+      }
+    }
+    if (this.session() && !this.sessionAt) this.sessionAt = performance.now();
+    this.updateStatus();
+    const request = this.opponent()?.restart;
+    if (this.state === "ready" && this.slot() === 0 && request?.round === this.round() && integer(request.seq)) {
+      this.match.set("round", this.round() + 1);
+    }
+    for (const listener of this.listeners) listener();
+  }
+
+  updateStatus() {
+    let state = this.failure?.state;
+    const now = performance.now();
+    if (!state && this.session()) {
+      const opponent = this.opponent();
+      if (this.slot() < 0) state = "full";
+      else if (this.established && (!opponent || opponent.failed ||
+        now - this.lastSeen.get(this.session().players[1 - this.slot()]) > TIMEOUT_MS)) {
+        return this.fail("Connection lost", "disconnected");
+      } else if (opponent?.session === this.session().id && (this.synced || this.established)) {
+        state = "ready";
+        this.established = true;
+      } else if (now - this.sessionAt > CONNECT_MS) {
+        return this.fail("Unable to synchronize with opponent");
+      } else state = "connecting";
+    }
+    if (!state) {
+      const signaling = this.provider.signalingConns.some((connection) => connection.connected);
+      if (!signaling && now - this.createdAt > CONNECT_MS) return this.fail("Unable to reach signaling server");
+      if (this.discoveredAt && now - this.discoveredAt > CONNECT_MS) return this.fail("Unable to establish a peer connection");
+      state = signaling ? "waiting" : "connecting";
+    }
+    if (state !== this.state) {
+      console.log("[net] state", state, { slot: this.slot(), round: this.round() });
+      this.state = state;
+    }
+  }
+
+  get statusText() {
+    return this.failure?.message ?? LABELS[this.state];
+  }
+
+  publish(game, immediate = false) {
+    this.game = game;
+    this.lastPublishedAt = performance.now();
+    if (immediate) this.send();
+  }
+
+  send() {
+    if (this.destroyed) return;
+    this.updateStatus();
+    if (this.state === "ready" && this.lastPublishedAt !== undefined &&
+      performance.now() - this.lastPublishedAt > TIMEOUT_MS) {
+      this.fail("Connection lost", "disconnected");
+    }
+    const state = {
+      ...this.metadata,
+      heartbeat: ++this.heartbeat,
+      session: this.session()?.id,
+      round: this.round(),
+      game: this.game,
+      restart: this.restartRequest,
+      failed: Boolean(this.failure),
+    };
+    const send = () => this.awareness.setLocalState(state);
+    if (!this.lag) send();
+    else {
+      const timer = setTimeout(() => {
+        this.delays.delete(timer);
+        send();
+      }, this.lag);
+      this.delays.add(timer);
+    }
   }
 
   restart() {
-    this.match.set("round", this.round() + 1);
+    if (this.state !== "ready" || this.slot() < 0) return false;
+    if (this.slot() === 0) this.match.set("round", this.round() + 1);
+    else {
+      this.restartRequest = { round: this.round(), seq: (this.restartRequest?.seq ?? 0) + 1 };
+      this.send();
+    }
+    return true;
   }
 
-  onChange(cb) {
-    this.awareness.on("change", cb);
-    this.match.observe(cb);
+  fail(message, state = "error") {
+    if (this.failure || this.destroyed) return;
+    this.failure = { message, state };
+    this.state = state;
+    console.error("[net]", message, { round: this.round(), client: this.doc.clientID });
+    for (const listener of this.listeners) listener();
+  }
+
+  onChange(callback) {
+    this.listeners.add(callback);
+    callback();
+    return () => this.listeners.delete(callback);
   }
 
   destroy() {
+    this.destroyed = true;
+    clearInterval(this.timer);
+    for (const timer of this.delays) clearTimeout(timer);
+    this.delays.clear();
+    this.listeners.clear();
+    this.awareness.off("update", this.handleAwareness);
+    this.match.unobserve(this.handleMatch);
+    this.provider.disconnect();
     this.provider.destroy();
+    this.awareness.destroy();
     this.doc.destroy();
   }
 }

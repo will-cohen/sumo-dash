@@ -9,34 +9,38 @@ export class InputHandler {
     this.resetRequested = false;
     this.centerX = canvas.width / 2;
     this.centerY = canvas.height / 2;
+    this.events = new AbortController();
 
     this.setupListeners();
   }
 
   setupListeners() {
+    const options = { signal: this.events.signal };
     // Mouse tracking
     this.canvas.addEventListener("mousemove", (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const screenX = e.clientX - rect.left;
-      const screenY = e.clientY - rect.top;
+      const screenX = (e.clientX - rect.left) * this.canvas.width / rect.width;
+      const screenY = (e.clientY - rect.top) * this.canvas.height / rect.height;
 
       // Convert screen coords to world coords
       this.mouseX = screenX - this.centerX;
       this.mouseY = screenY - this.centerY;
-    });
+    }, options);
 
     // Left button charges the dash; release anywhere fires it
     this.canvas.addEventListener("mousedown", (e) => {
       if (e.button === 0) this.mouseDown = true;
-    });
+    }, options);
 
     document.addEventListener("mouseup", (e) => {
       if (e.button === 0) this.mouseDown = false;
-    });
+    }, options);
 
     document.addEventListener("keydown", (e) => {
-      if (e.code === "KeyR" && e.target.tagName !== "INPUT") this.resetRequested = true; // not while typing
-    });
+      if (e.code === "KeyR" && !e.repeat && !e.target.closest("input, textarea, select, [contenteditable]")) {
+        this.resetRequested = true;
+      }
+    }, options);
   }
 
   getAimDirection(fromX = 0, fromY = 0) {
@@ -67,5 +71,11 @@ export class InputHandler {
 
   reset() {
     this.mouseDown = false;
+    this.resetRequested = false;
+  }
+
+  destroy() {
+    this.events.abort();
+    this.reset();
   }
 }

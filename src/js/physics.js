@@ -1,6 +1,8 @@
 // Rapier 2D physics engine integration
 import RAPIER from "@dimforge/rapier2d-compat";
 
+let initialization;
+
 export class PhysicsEngine {
   constructor() {
     this.world = null;
@@ -9,10 +11,11 @@ export class PhysicsEngine {
   }
 
   async init() {
-    await RAPIER.init();
+    await (initialization ??= RAPIER.init());
 
     // Initialize world (no gravity initially)
     this.world = new RAPIER.World(new RAPIER.Vector2(0, 0));
+    this.world.timestep = 1 / 60;
 
     this.arenaRadius = 250;
     this.initialized = true;
@@ -58,10 +61,12 @@ export class PhysicsEngine {
   }
 
   // Overwrite a ball's motion with its owner's authoritative state
-  setBallState(ballIndex, { x, y, vx, vy }) {
+  setBallState(ballIndex, { x, y, vx, vy, angle = 0, av = 0 }) {
     const ball = this.bodies[ballIndex];
     ball.rigidBody.setTranslation({ x, y }, true);
     ball.rigidBody.setLinvel({ x: vx, y: vy }, true);
+    ball.rigidBody.setRotation(angle, true);
+    ball.rigidBody.setAngvel(av, true);
     Object.assign(ball, { x, y });
   }
 
@@ -86,6 +91,8 @@ export class PhysicsEngine {
       y: ball.y,
       vx: vel.x,
       vy: vel.y,
+      angle: ball.rigidBody.rotation(),
+      av: ball.rigidBody.angvel(),
       radius: ball.radius,
     };
   }
@@ -107,10 +114,10 @@ export class PhysicsEngine {
   }
 
   reset() {
+    this.world?.free();
     this.bodies = [];
     this.world = null;
     this.initialized = false;
   }
 }
-
 
