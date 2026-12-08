@@ -2,18 +2,20 @@
 
 ## Current State
 
-🚀 **Phases 0–3 are complete.** The existing app is live at https://sumo-dash.netlify.app/. Next: performance validation and polish.
+🚀 **Phases 0–3 are complete.** The existing app is live at https://sumo-dash.netlify.app/. Next: performance validation and polish, followed by up to five players, live observers, and winner-stays round rotation.
 
 **Prerequisites:**
 - Planning Poker architecture (WebRTC + CRDT) exists and is proven. Sumo Dash reuses this for networking.
 - Signaling is y-webrtc-compatible. For local hosting, clone the separate service into the gitignored `signaling-service/` directory and run `docker compose up signaling` on port 4444. Production uses a separately deployed secure WebSocket service.
 - Monorepo structure is in place (Docker-based toolchain, Makefile interface).
-- Core decision: Physics-based competitive arena game, two players, mouse + keyboard input.
+- Core decision: Physics-based competitive arena game, initially two players, mouse + keyboard input. Phase 5 expands online matches to up to five active players.
 
 **Remaining after Phase 3:**
 - Target-hardware performance and input-latency profiling
 - Long-running memory checks
 - Optional visual/audio polish
+- Two-to-five-player online matches
+- Live observers who can join or replace players between rounds, with the winner staying
 
 ---
 
@@ -270,15 +272,53 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 
 ---
 
-## Deferred (Out of Scope for MVP)
+## Phase 5: More Players, Observers & Winner-Stays Rotation
+
+**Goal**: Let groups play and watch in one room, with up to five active players and a changing lineup between rounds.
+
+### 5.1 Two-to-Five-Player Matches
+- **Player capacity**: Expand seats, input routing, physics, snapshots, rendering, and player labels from two to up to five active players.
+- **Elimination**: Track ring-outs per player; the last remaining player wins.
+- **Authority**: Preserve one authoritative physics world and round outcome for every participant.
+
+**Acceptance criteria:**
+- Rooms support two, three, four, and five active players, each controlling only their own ball.
+- All clients agree on eliminations and the round winner, including under simulated 50–200ms network latency.
+- Five-player matches sustain the 60 FPS and sub-50ms local input-feedback targets on target hardware.
+
+### 5.2 Live Observers
+- **Watch in progress**: Allow peers to join as observers, including when all five player seats are occupied.
+- **Read-only participation**: Send observers the current authoritative state and subsequent updates without granting player controls or letting them restart the round.
+- **Room UI**: Clearly distinguish active players from observers.
+
+**Acceptance criteria:**
+- An observer joining mid-round sees the current lineup, arena, eliminations, and eventual winner without interrupting play.
+- Observer input cannot move balls, change the lineup, or restart the active round.
+- Players and observers see the same authoritative round outcome.
+
+### 5.3 Between-Round Lineup Changes
+- **Join or replace**: Observers can take an open seat or replace a non-winning player after a round ends.
+- **Winner stays**: Keep the round winner in the next lineup; replaced players remain in the room as observers.
+- **Round boundary**: Apply lineup changes before the next countdown, never during an active round, with no more than five active players.
+- **Authority continuity**: Keep simulation authority separate from who won or retained a seat; define safe authority handoff or explicit recovery when the authoritative peer leaves or becomes an observer.
+- **Before implementation**: Decide how competing seat requests are ordered, who selects replacements, and how ties or winner disconnects affect retention.
+
+**Acceptance criteria:**
+- With observers waiting, a round ends and the winner keeps their seat while observers can fill vacancies or replace other players.
+- All participants agree on the next lineup before play resumes; simultaneous requests cannot duplicate or overfill seats.
+- Two-to-five-player matches, observing, and rotation work across consecutive rounds without rejoining the room.
+
+---
+
+## Deferred (Beyond Planned Phases)
 
 - ❌ Leaderboards / stats tracking
 - ❌ Accounts & authentication (peer-to-peer doesn't require it)
 - ❌ AI opponent (fun to have, expensive to implement well)
-- ❌ 3+ player modes (adds sync complexity; validate 2-player first)
+- ❌ More than five active players
 - ❌ Mobile app (web is sufficient)
 - ❌ Skill-based matchmaking (requires player pool; reevaluate at scale)
-- ❌ Replays & spectate (nice-to-have for Phase 5)
+- ❌ Replays (live observing is planned in Phase 5)
 
 ---
 
@@ -300,3 +340,4 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 - **Phase 2 (Feel)**: Input tuning complete. Dash feels intentional and predictable. Sub-50ms input lag achieved.
 - **Phase 3 (Networked)**: Two players connect, control their own balls, and share authoritative collision/round outcomes. Prediction reconciles without persistent divergence.
 - **Phase 4 (Launch)**: Game is live and playable by a stranger with no explanation. Zero blocking bugs. Performance targets sustained.
+- **Phase 5 (Group Play)**: Two to five players share authoritative matches, observers can watch in progress, and between-round lineup changes preserve the winner's seat.
