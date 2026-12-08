@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress. Decisions recorded 2026-12-08. Steps 1–10 done (step 5 render landed early with step 4).
+In progress. Decisions recorded 2026-12-08. Steps 1–11 done (step 5 render landed early with step 4). Playtest and roadmap update pending.
 
 ## Model
 

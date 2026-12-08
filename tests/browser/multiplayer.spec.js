@@ -137,6 +137,55 @@ test("a watcher joining a full room mid-round sees the live lineup and outcome b
   for (const peer of [...peers, watcher]) expect(peer.errors).toEqual([]);
 });
 
+test("the winner keeps their seat and colour while watchers rotate in over consecutive rounds", async ({ browser, baseURL }) => {
+  test.setTimeout(150000);
+  const { peers: seated, invite } = await group(browser, baseURL, 5);
+  const [host, guest, third, fourth, fifth] = seated;
+  const watcher = await player(browser, invite, "Watcher");
+  await expect(watcher.page.getByRole("status")).toHaveText("Watching", { timeout: 15000 });
+  const everyone = [...seated, watcher];
+  const view = (page) => page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    const { players, colors, queue } = game.net.session();
+    return { round: game.match.round, slot: game.me, colors: game.colors, session: { players, colors, queue } };
+  });
+  // Plays a round that `winner` (a slot) wins, restarts it from two seats at once and
+  // checks every peer agrees on one new lineup.
+  const round = async (winner, restarters, expected) => {
+    const peers = everyone.filter((peer) => expected.slots.has(peer));
+    await playing(...everyone);
+    const { round: before } = await view(host.page);
+    for (let slot = 0; slot < 5; slot++) if (slot !== winner) await ringOut(host.page, slot);
+    for (const { page } of everyone) await expect.poll(async () => (await inspect(page)).match.winner).toBe(winner);
+    await Promise.all(restarters.map(({ page }) => page.getByRole("button", { name: "Restart (R)" }).click()));
+    for (const peer of everyone) {
+      await expect.poll(async () => (await view(peer.page)).round, { timeout: 10000 }).toBe(before + 1);
+      const state = await view(peer.page);
+      expect(state.session).toEqual(await view(host.page).then(({ session }) => session));
+      expect(state.slot).toBe(expected.slots.get(peer) ?? -1);
+      expect(state.colors).toEqual(expected.colors);
+      if (!peers.includes(peer)) await expect(peer.page.getByRole("status")).toHaveText("Watching");
+    }
+    await host.page.waitForTimeout(500);
+    expect((await view(host.page)).round).toBe(before + 1);
+  };
+  // Blue (third) wins; the longest-seated loser, the host, makes way and the watcher takes red.
+  await round(2, [third, fourth], {
+    slots: new Map([[guest, 0], [third, 1], [fourth, 2], [fifth, 3], [watcher, 4]]),
+    colors: [1, 2, 3, 4, 0],
+  });
+  await expect(third.page.getByRole("status")).not.toHaveText("Watching");
+  expect((await inspect(host.page)).state).toBe("ready");
+  // The former watcher (red, slot 4) wins; green leaves and the host returns with the freed colour.
+  await round(4, [watcher, third], {
+    slots: new Map([[third, 0], [fourth, 1], [fifth, 2], [watcher, 3], [host, 4]]),
+    colors: [2, 3, 4, 0, 1],
+  });
+  expect((await view(host.page)).session.queue).toHaveLength(1);
+  for (const peer of everyone) expect(peer.errors).toEqual([]);
+});
+
 test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
