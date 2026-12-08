@@ -58,10 +58,10 @@ for (const lag of [0, 50, 100, 200]) {
   });
 }
 
-test("a third player cannot take a seat or restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
+test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
-  await expect(extra.page.getByRole("status")).toHaveText("Room full");
+  await expect(extra.page.getByRole("status")).toHaveText("Next round");
   await expect(extra.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
   await extra.page.evaluate(async () => {
     const { app } = await import("/js/bundle.js");
@@ -80,6 +80,9 @@ test("a third player cannot take a seat or restart, and a departed guest forfeit
   expect((await inspect(host.page)).match.round).toBe(round);
   expect((await inspect(host.page)).slot).toBe(0);
   expect((await inspect(guest.page)).slot).toBe(1);
+  await guest.page.getByRole("button", { name: "Restart (R)" }).click();
+  await expect.poll(async () => (await inspect(host.page)).match.round).toBe(round + 1);
+  expect((await inspect(host.page)).match.players).toHaveLength(2);
   await guest.context.close();
   await expect(host.page.getByRole("status")).toHaveText("You win!", { timeout: 4000 });
   const state = await inspect(host.page);
@@ -87,6 +90,43 @@ test("a third player cannot take a seat or restart, and a departed guest forfeit
   expect(state.match.players[1].out).toBe(true);
   expect((await inspect(extra.page)).slot).toBe(-1);
   expect(host.errors).toEqual([]);
+});
+
+test("waiting peers are seated at the next round and departed players are dropped", async ({ browser, baseURL }) => {
+  const { host, guest, invite } = await pair(browser, baseURL);
+  const extra = await player(browser, invite, "Blue");
+  await expect(extra.page.getByRole("status")).toHaveText("Next round");
+  await expect(host.page.locator("#roster")).toContainText("next round");
+  expect((await inspect(host.page)).match.players).toHaveLength(2);
+  await guest.page.getByRole("button", { name: "Restart (R)" }).click();
+  for (const [peer, slot] of [[host, 0], [guest, 1], [extra, 2]]) {
+    await expect.poll(async () => (await inspect(peer.page)).slot).toBe(slot);
+    await expect.poll(async () => (await inspect(peer.page)).state).toBe("ready");
+    await expect.poll(async () => (await inspect(peer.page)).match.players.length).toBe(3);
+  }
+  await playing(host, guest, extra);
+  await dash(extra, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[2]).toBe(1);
+  await guest.context.close();
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].out, { timeout: 4000 }).toBe(true);
+  expect((await inspect(host.page)).match.phase).toBe("playing");
+  await host.page.getByRole("button", { name: "Restart (R)" }).click();
+  for (const [peer, slot] of [[host, 0], [extra, 1]]) {
+    await expect.poll(async () => (await inspect(peer.page)).slot).toBe(slot);
+    await expect.poll(async () => (await inspect(peer.page)).match.players.length).toBe(2);
+  }
+  await extra.context.close();
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].out, { timeout: 4000 }).toBe(true);
+  await host.page.getByRole("button", { name: "Restart (R)" }).click();
+  await expect(host.page.getByRole("status")).toHaveText("Waiting for opponent…");
+  const late = await player(browser, invite, "Late");
+  for (const [peer, slot] of [[host, 0], [late, 1]]) {
+    await expect.poll(async () => (await inspect(peer.page)).slot, { timeout: 15000 }).toBe(slot);
+    await expect.poll(async () => (await inspect(peer.page)).state).toBe("ready");
+  }
+  await playing(host, late);
+  expect(host.errors).toEqual([]);
+  expect(late.errors).toEqual([]);
 });
 
 test("a silent host and signaling failures produce explicit connection states", async ({ browser, baseURL }) => {

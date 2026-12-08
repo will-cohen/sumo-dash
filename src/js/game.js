@@ -109,7 +109,7 @@ export default class GameController extends Controller {
     this.renderRoster();
     const slot = this.net.slot();
     const session = this.net.session();
-    if (session && slot >= 0) {
+    if (session && slot >= 0 && session.players.length > 1) {
       const key = `${session.id}:${this.net.round()}`;
       if (key !== this.roundKey) {
         this.roundKey = key;
@@ -165,7 +165,7 @@ export default class GameController extends Controller {
         label.textContent = name;
         const tag = document.createElement("span");
         tag.className = "ml-auto text-xs text-slate-400 shrink-0";
-        tag.textContent = [me && "you", slot < 0 && "room full"].filter(Boolean).join(", ");
+        tag.textContent = [me && "you", slot < 0 && "next round"].filter(Boolean).join(", ");
         li.append(dot, label, tag);
         return li;
       }),
@@ -296,7 +296,7 @@ export default class GameController extends Controller {
     this.element.querySelector("#restart").disabled = Boolean(this.connectionError ||
       (this.net && (this.net.state !== "ready" || this.net.slot() < 0)));
     const newRoom = this.element.querySelector("#newRoom");
-    newRoom.classList.toggle("hidden", !this.connectionError && !["error", "disconnected", "full"].includes(this.net?.state));
+    newRoom.classList.toggle("hidden", !this.connectionError && !["error", "disconnected"].includes(this.net?.state));
     newRoom.href = `${location.pathname}${location.search}`;
   }
 
