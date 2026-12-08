@@ -5,7 +5,7 @@ import { MAX_PLAYERS } from "./match.js";
 export const SYNC_MS = 100;
 export const TIMEOUT_MS = 2000;
 const CONNECT_MS = 10000;
-const PROTOCOL = 2;
+const PROTOCOL = 3;
 const LABELS = {
   connecting: "Connecting…",
   waiting: "Waiting for opponent…",
@@ -19,7 +19,7 @@ const list = (value, check, length = value?.length) => Array.isArray(value) && v
   length >= 2 && length <= MAX_PLAYERS && value.every(check);
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y);
 const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
-const validSession = (value) => value && typeof value.id === "string" &&
+const validSession = (value) => value && typeof value.id === "string" && integer(value.host) &&
   list(value.players, integer) && new Set(value.players).size === value.players.length;
 
 export function validControl(value) {
@@ -95,9 +95,7 @@ export class NetworkSync {
       for (const id of [...added, ...updated]) {
         if (id !== this.doc.clientID) this.lastSeen.set(id, performance.now());
       }
-      if (this.established && removed.some((id) => this.session()?.players.includes(id))) {
-        this.fail("Connection lost", "disconnected");
-      }
+      if (this.established && !this.isHost() && removed.includes(this.session()?.host)) this.hostLost();
       this.changed();
     };
     this.handleMatch = () => this.changed();
@@ -147,9 +145,38 @@ export class NetworkSync {
       .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
   }
 
-  opponent() {
-    const id = this.session()?.players.find((player) => player !== this.doc.clientID);
+  isHost() {
+    return this.session()?.host === this.doc.clientID;
+  }
+
+  peer(id) {
     return this.awareness.getStates().get(id);
+  }
+
+  // A peer is gone once its state disappears, reports failure or falls silent.
+  gone(id, now = performance.now()) {
+    const state = this.peer(id);
+    return !state || state.failed || now - (this.lastSeen.get(id) ?? 0) > TIMEOUT_MS;
+  }
+
+  // Host only: seated guests' slots whose peers have left.
+  departed() {
+    const now = performance.now();
+    return this.established ? this.players().flatMap((id, slot) =>
+      id !== this.doc.clientID && this.gone(id, now) ? [slot] : []) : [];
+  }
+
+  // Host only: the seated guests whose payload belongs to the current session and round.
+  guests() {
+    const { id: session, host } = this.session() ?? {};
+    return this.players().flatMap((id, slot) => {
+      const state = this.peer(id);
+      return id !== host && state?.session === session && state.round === this.round() ? [{ slot, state }] : [];
+    });
+  }
+
+  hostLost() {
+    this.fail("Host left", "disconnected");
   }
 
   round() {
@@ -171,15 +198,15 @@ export class NetworkSync {
       const players = this.candidates().slice(0, 2);
       if (players.length === 2 && players[0] === this.doc.clientID) {
         this.doc.transact(() => {
-          this.match.set("session", { id: crypto.randomUUID(), players });
+          this.match.set("session", { id: crypto.randomUUID(), host: players[0], players });
           this.match.set("round", 0);
         });
       }
     }
     if (this.session() && !this.sessionAt) this.sessionAt = performance.now();
     this.updateStatus();
-    const request = this.opponent()?.restart;
-    if (this.state === "ready" && this.slot() === 0 && request?.round === this.round() && integer(request.seq)) {
+    if (this.state === "ready" && this.isHost() && this.guests().some(({ state: { restart } }) =>
+      restart?.round === this.round() && integer(restart.seq))) {
       this.match.set("round", this.round() + 1);
     }
     for (const listener of this.listeners) listener();
@@ -189,12 +216,14 @@ export class NetworkSync {
     let state = this.failure?.state;
     const now = performance.now();
     if (!state && this.session()) {
-      const opponent = this.opponent();
-      if (this.slot() < 0) state = "full";
-      else if (this.established && (!opponent || opponent.failed ||
-        now - this.lastSeen.get(this.session().players[1 - this.slot()]) > TIMEOUT_MS)) {
-        return this.fail("Connection lost", "disconnected");
-      } else if (opponent?.session === this.session().id && (this.synced || this.established)) {
+      const { id, host, players } = this.session();
+      // The host starts once every seated peer has joined the session; guests once the host has.
+      const joined = this.isHost()
+        ? players.every((player) => player === host || this.peer(player)?.session === id)
+        : this.peer(host)?.session === id;
+      if (this.slot() < 0 && !this.isHost()) state = "full";
+      else if (this.established && !this.isHost() && this.gone(host, now)) return this.hostLost();
+      else if (this.established || (joined && this.synced)) {
         state = "ready";
         this.established = true;
       } else if (now - this.sessionAt > CONNECT_MS) {
@@ -252,7 +281,7 @@ export class NetworkSync {
 
   restart() {
     if (this.state !== "ready" || this.slot() < 0) return false;
-    if (this.slot() === 0) this.match.set("round", this.round() + 1);
+    if (this.isHost()) this.match.set("round", this.round() + 1);
     else {
       this.restartRequest = { round: this.round(), seq: (this.restartRequest?.seq ?? 0) + 1 };
       this.send();

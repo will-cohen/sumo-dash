@@ -58,7 +58,7 @@ for (const lag of [0, 50, 100, 200]) {
   });
 }
 
-test("a third player cannot take a seat or restart, and peer loss pauses the match", async ({ browser, baseURL }) => {
+test("a third player cannot take a seat or restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
   await expect(extra.page.getByRole("status")).toHaveText("Room full");
@@ -81,25 +81,25 @@ test("a third player cannot take a seat or restart, and peer loss pauses the mat
   expect((await inspect(host.page)).slot).toBe(0);
   expect((await inspect(guest.page)).slot).toBe(1);
   await guest.context.close();
-  await expect(host.page.getByRole("status")).toHaveText("Connection lost", { timeout: 4000 });
-  await expect(host.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
-  await expect(host.page.getByRole("link", { name: "New room" })).toBeVisible();
-  const tick = (await inspect(host.page)).match.tick;
-  await host.page.waitForTimeout(150);
-  expect((await inspect(host.page)).match.tick).toBe(tick);
+  await expect(host.page.getByRole("status")).toHaveText("You win!", { timeout: 4000 });
+  const state = await inspect(host.page);
+  expect(state.state).toBe("ready");
+  expect(state.match.players[1].out).toBe(true);
   expect((await inspect(extra.page)).slot).toBe(-1);
   expect(host.errors).toEqual([]);
 });
 
-test("silent peers and signaling failures produce explicit connection states", async ({ browser, baseURL }) => {
+test("a silent host and signaling failures produce explicit connection states", async ({ browser, baseURL }) => {
   const { host, guest } = await pair(browser, baseURL);
-  await guest.page.evaluate(async () => {
+  await host.page.evaluate(async () => {
     const { app } = await import("/js/bundle.js");
     const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
     clearInterval(game.net.timer);
     cancelAnimationFrame(game.gameLoop);
   });
-  await expect(host.page.getByRole("status")).toHaveText("Connection lost", { timeout: 4000 });
+  await expect(guest.page.getByRole("status")).toHaveText("Host left", { timeout: 4000 });
+  await expect(guest.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
+  await expect(guest.page.getByRole("link", { name: "New room" })).toBeVisible();
   const failed = await player(browser, `${baseURL}/game/?signaling=ws://127.0.0.1:1`, "Offline");
   await expect(failed.page.getByRole("status")).toHaveText("Unable to reach signaling server", { timeout: 15000 });
   expect(failed.errors).toEqual([]);
@@ -144,8 +144,8 @@ test("live heartbeats cannot mask a stopped game loop", async ({ browser, baseUR
     cancelAnimationFrame(game.gameLoop);
     return game.net.heartbeat;
   });
-  for (const peer of [host, guest]) {
-    await expect(peer.page.getByRole("status")).toHaveText("Connection lost", { timeout: 4000 });
+  for (const [peer, text] of [[host, "Connection lost"], [guest, "Host left"]]) {
+    await expect(peer.page.getByRole("status")).toHaveText(text, { timeout: 4000 });
     expect(peer.errors).toEqual([]);
   }
   const after = await host.page.evaluate(async () => {
@@ -222,7 +222,7 @@ test("controller teardown releases timers, delayed sends, input listeners and th
     };
   });
   expect(cleanup).toEqual({ active: false, destroyed: true, delays: 0, aborted: true, world: null });
-  await expect(host.page.getByRole("status")).toHaveText("Connection lost", { timeout: 4000 });
+  await expect(host.page.getByRole("status")).toHaveText("You win!", { timeout: 4000 });
   expect(guest.errors).toEqual([]);
 });
 

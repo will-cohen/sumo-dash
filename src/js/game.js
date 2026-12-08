@@ -28,6 +28,7 @@ export default class GameController extends Controller {
     document.addEventListener("pointerdown", () => this.sound.unlock(), { signal: this.events.signal });
     this.renderSound();
     this.me = 0;
+    this.host = true;
     this.gameState = "loading";
     this.perf = new URL(location.href).searchParams.has("perf") ? new Perf() : null;
     const physics = this.physics;
@@ -113,25 +114,29 @@ export default class GameController extends Controller {
       if (key !== this.roundKey) {
         this.roundKey = key;
         this.me = slot;
-        console.log("[game] round", { round: this.net.round(), slot });
-        this.reset(this.net.round());
+        this.host = this.net.isHost();
+        console.log("[game] round", { round: this.net.round(), slot, host: this.host, players: session.players.length });
+        this.reset(this.net.round(), session.players.length);
       }
     }
     this.gameState = this.net.state === "ready" ? this.match.phase : this.net.state;
-    const remote = this.net.opponent();
-    if (slot >= 0 && this.net.state === "ready" && remote?.session === session?.id &&
-      remote.round === this.match.round && remote.game) {
-      if (slot === 0) {
-        const { kind, control, commands } = remote.game;
-        if (kind !== "input" || !validControl(control) || !Array.isArray(commands) ||
-          commands.length > 32 || !commands.every(validCommand)) {
-          return this.net.fail("Invalid player input received");
+    if (slot >= 0 && this.net.state === "ready" && this.roundKey) {
+      if (this.host) {
+        for (const { slot: guest, state: { game } } of this.net.guests()) {
+          if (!game) continue;
+          const { kind, control, commands } = game;
+          if (kind !== "input" || !validControl(control) || !Array.isArray(commands) ||
+            commands.length > 32 || !commands.every(validCommand)) {
+            return this.net.fail("Invalid player input received");
+          }
+          this.remoteInputs.set(guest, game);
         }
-        this.remoteInput = remote.game;
       } else {
-        const { kind, snapshot } = remote.game;
-        if (kind !== "snapshot" || !validSnapshot(snapshot)) return this.net.fail("Invalid game state received");
-        if (snapshot.round === this.match.round && snapshot.tick > (this.lastSnapshot?.tick ?? -1)) {
+        const remote = this.net.peer(session.host);
+        const { kind, snapshot } = remote?.session === session.id && remote.round === this.match.round && remote.game || {};
+        if (kind && (kind !== "snapshot" || !validSnapshot(snapshot) ||
+          snapshot.players.length !== session.players.length)) return this.net.fail("Invalid game state received");
+        if (kind && snapshot.round === this.match.round && snapshot.tick > (this.lastSnapshot?.tick ?? -1)) {
           this.pending = this.pending.filter((command) => command.seq > snapshot.acks[this.me]);
           this.match.reconcile(snapshot, this.me, this.pending);
           this.lastSnapshot = snapshot;
@@ -169,7 +174,7 @@ export default class GameController extends Controller {
 
   publish(immediate = false) {
     if (!this.net || !this.roundKey || this.net.slot() < 0) return;
-    this.net.publish(this.me === 0
+    this.net.publish(this.host
       ? { kind: "snapshot", snapshot: this.match.snapshot() }
       : { kind: "input", control: this.localControl, commands: [...this.pending] }, immediate);
   }
@@ -190,15 +195,15 @@ export default class GameController extends Controller {
     else if (this.match && !this.connectionError) this.reset(this.match.round + 1);
   }
 
-  reset(round) {
-    this.match.reset(round);
+  reset(round, count) {
+    this.match.reset(round, count);
     this.effects.reset();
     this.charge = 0;
     this.sequence = 0;
     this.pending = [];
-    this.remoteInput = null;
+    this.remoteInputs = new Map();
     this.lastSnapshot = null;
-    this.localControl = { aim: { x: this.me ? -1 : 1, y: 0 }, charge: 0 };
+    this.localControl = { aim: { ...this.match.players[this.me].aim }, charge: 0 };
     this.input.reset();
     this.gameState = this.net && this.net.state !== "ready" ? this.net.state : this.match.phase;
     this.publish(true);
@@ -236,7 +241,7 @@ export default class GameController extends Controller {
     else if (this.input.isDashPressed()) this.charge = Math.min(this.charge + 1, params.maxCharge);
     else if (this.charge > 0) {
       command = { seq: ++this.sequence, tick: this.match.tick, aim, charge: this.charge };
-      if (this.net && this.me === 1) this.pending.push(command);
+      if (!this.host) this.pending.push(command);
       this.match.dash(this.me, command);
       this.perf?.input(this.input.releasedAt);
       this.charge = 0;
@@ -247,20 +252,24 @@ export default class GameController extends Controller {
   }
 
   tick() {
-    if (this.connectionError || (this.net && (this.net.state !== "ready" || (this.me === 1 && !this.lastSnapshot)))) return;
+    if (this.connectionError || (this.net && (this.net.state !== "ready" || (!this.host && !this.lastSnapshot)))) return;
     const phase = this.match.phase;
-    const ack = this.match.acks[1];
+    const acks = String(this.match.acks);
     const command = this.captureInput();
-    if (this.me === 0 && this.remoteInput) {
-      this.match.setControl(1, this.remoteInput.control);
-      for (const dash of this.remoteInput.commands) this.match.dash(1, dash);
+    let forfeit = false;
+    if (this.host) {
+      for (const [slot, { control, commands }] of this.remoteInputs) {
+        this.match.setControl(slot, control);
+        for (const dash of commands) this.match.dash(slot, dash);
+      }
+      for (const slot of this.net?.departed() ?? []) forfeit = this.match.forfeit(slot) || forfeit;
     }
     let t0 = performance.now();
-    this.match.step(!this.net || this.me === 0);
+    this.match.step(this.host);
     this.perf?.add("physics", t0);
     this.gameState = this.match.phase;
     t0 = performance.now();
-    this.publish(command || phase !== this.match.phase || ack !== this.match.acks[1]);
+    this.publish(command || forfeit || phase !== this.match.phase || acks !== String(this.match.acks));
     this.perf?.add("net", t0);
     if (phase !== this.match.phase) this.renderStatus();
   }
@@ -268,7 +277,10 @@ export default class GameController extends Controller {
   bannerText() {
     if (this.connectionError || this.net?.state === "error") return "Connection error";
     if (this.net && this.net.state !== "ready") return this.net.statusText;
-    if (this.match.phase === "gameOver") return this.match.winner === this.me ? "You win!" : "Opponent wins!";
+    if (this.match.phase === "gameOver") {
+      if (this.match.winner === null) return "Draw!";
+      return this.match.winner === this.me ? "You win!" : "Opponent wins!";
+    }
     if (this.match.countdown > 0) return String(Math.ceil(this.match.countdown / 60));
     if (this.match.countdown > -40) return "Play";
   }

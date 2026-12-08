@@ -175,3 +175,15 @@ test("five-ball snapshots restore count and eliminations", async () => {
   guest.restore(host.snapshot());
   assert.equal(guest.physics.bodies[3].rigidBody.isEnabled(), true);
 });
+
+test("departed players forfeit without reviving or ending a finished round", async () => {
+  const match = await createGroup(3);
+  assert.equal(match.forfeit(1), true);
+  assert.equal(match.phase, "countdown");
+  assert.equal(match.forfeit(1), false);
+  assert.equal(match.forfeit(0), true);
+  assert.equal(match.phase, "gameOver");
+  assert.equal(match.winner, 2);
+  assert.equal(match.forfeit(2), false);
+  assert.equal(match.winner, 2);
+});

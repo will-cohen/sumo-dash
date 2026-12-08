@@ -85,11 +85,24 @@ export class Match {
     }
   }
 
-  // Rings out every ball past the edge this tick; the last ball in wins, none left is a draw.
+  // Rings out every ball past the edge this tick.
   eliminate() {
     this.players.forEach((player, slot) => {
       if (!player.out && this.physics.checkBallOutOfBounds(slot)) this.setOut(slot, true);
     });
+    this.settle();
+  }
+
+  // A departed player's ball leaves play; returns whether anything changed.
+  forfeit(slot) {
+    if (this.phase === "gameOver" || this.players[slot].out) return false;
+    this.setOut(slot, true);
+    this.settle();
+    return true;
+  }
+
+  // The last ball in wins; none left is a draw.
+  settle() {
     const alive = this.players.flatMap((player, slot) => (player.out ? [] : [slot]));
     if (alive.length > 1) return;
     this.phase = "gameOver";
