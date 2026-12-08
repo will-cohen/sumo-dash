@@ -27,6 +27,15 @@ async function sameWorld(host, guest) {
   }).toBeLessThan(0.00001);
 }
 
+// Pushes a ball past the edge in the host's authoritative world.
+function ringOut(page, slot) {
+  return page.evaluate(async (slot) => {
+    const { app } = await import("/js/bundle.js");
+    app.getControllerForElementAndIdentifier(document.getElementById("app"), "game")
+      .physics.setBallState(slot, { x: 0, y: 300, vx: 0, vy: 0 });
+  }, slot);
+}
+
 for (const lag of [0, 50, 100, 200]) {
   test(`shared WebRTC match, controls, collision outcome and restart with ${lag}ms latency`, async ({ browser, baseURL }) => {
     const { host, guest } = await pair(browser, baseURL, lag);
@@ -73,14 +82,9 @@ for (const [count, lag] of [[3, 0], [3, 200], [5, 0], [5, 200]]) {
         .toEqual(Array.from({ length: count }, (_, other) => Number(other <= slot)));
       await expect.poll(async () => (await inspect(host.page)).match.players[slot].cooldown).toBeGreaterThan(0);
     }
-    const ringOut = (slot) => host.page.evaluate(async (slot) => {
-      const { app } = await import("/js/bundle.js");
-      app.getControllerForElementAndIdentifier(document.getElementById("app"), "game")
-        .physics.setBallState(slot, { x: 0, y: 300, vx: 0, vy: 0 });
-    }, slot);
     const winner = count - 1;
     for (const slot of [...Array(winner).keys()].reverse()) {
-      await ringOut(slot);
+      await ringOut(host.page, slot);
       for (const { page } of peers) {
         await expect.poll(async () => (await inspect(page)).match.players[slot].out).toBe(true);
       }
@@ -93,6 +97,45 @@ for (const [count, lag] of [[3, 0], [3, 200], [5, 0], [5, 200]]) {
     }
   });
 }
+
+test("a watcher joining a full room mid-round sees the live lineup and outcome but cannot play", async ({ browser, baseURL }) => {
+  test.setTimeout(120000);
+  const { peers, invite } = await group(browser, baseURL, 5);
+  const [host] = peers;
+  await playing(...peers);
+  await ringOut(host.page, 4);
+  await expect.poll(async () => (await inspect(host.page)).match.players[4].out).toBe(true);
+  const watcher = await player(browser, invite, "Watcher");
+  await expect(watcher.page.getByRole("status")).toHaveText("Watching", { timeout: 15000 });
+  await expect(watcher.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
+  await expect(host.page.locator("#roster")).toContainText("watching");
+  const { match: authority } = await inspect(host.page);
+  await expect.poll(async () => {
+    const { slot, match } = await inspect(watcher.page);
+    return [slot, match.round, match.phase, match.players.map((player) => player.out)];
+  }).toEqual([-1, authority.round, "playing", [false, false, false, false, true]]);
+
+  await watcher.page.evaluate(async (round) => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    game.net.publish({ kind: "input", control: { aim: { x: 1, y: 0 }, charge: 0 },
+      commands: [{ seq: 99, tick: 0, aim: { x: 1, y: 0 }, charge: 60 }] }, true);
+    game.net.restartRequest = { round, seq: 1 };
+    game.net.send();
+  }, authority.round);
+  await watcher.page.keyboard.press("r");
+  await host.page.waitForTimeout(500);
+  const after = await inspect(host.page);
+  expect(after.state).toBe("ready");
+  expect(after.match.round).toBe(authority.round);
+  expect(after.match.acks.every((ack) => ack < 99)).toBe(true);
+
+  for (const slot of [3, 2, 1]) await ringOut(host.page, slot);
+  await expect(watcher.page.getByRole("status")).toHaveText("Red wins!");
+  expect((await inspect(watcher.page)).match.winner).toBe(0);
+  await sameWorld(host, watcher);
+  for (const peer of [...peers, watcher]) expect(peer.errors).toEqual([]);
+});
 
 test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
