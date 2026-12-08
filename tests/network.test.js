@@ -71,19 +71,23 @@ test("snapshots require complete, equally sized ball and player states", async (
 });
 
 test("winner stays: open seats fill first, then the longest-seated losers rotate out", () => {
+  const lineup = (players, winner, queue, colors = players.map((_, slot) => slot)) =>
+    nextLineup(players, winner, queue, colors);
   // Open seats fill in queue order.
-  assert.deepEqual(nextLineup([1, 2], 1, [3, 4]), { players: [1, 2, 3, 4], queue: [] });
-  // Full table: one watcher per longest-seated loser; replaced players queue at the back.
-  assert.deepEqual(nextLineup([1, 2, 3, 4, 5], 1, [6, 7]), { players: [1, 4, 5, 6, 7], queue: [2, 3] });
+  assert.deepEqual(lineup([1, 2], 1, [3, 4]), { players: [1, 2, 3, 4], queue: [], colors: [0, 1, 2, 3] });
+  // Full table: one watcher per longest-seated loser, taking the freed colours; replaced players queue at the back.
+  assert.deepEqual(lineup([1, 2, 3, 4, 5], 1, [6, 7]), { players: [1, 4, 5, 6, 7], queue: [2, 3], colors: [0, 3, 4, 1, 2] });
   // Open seats first; newly seated players are not losers.
-  assert.deepEqual(nextLineup([1, 2, 3, 4], 3, [5, 6, 7]), { players: [3, 4, 5, 6, 7], queue: [1, 2] });
+  assert.deepEqual(lineup([1, 2, 3, 4], 3, [5, 6, 7]), { players: [3, 4, 5, 6, 7], queue: [1, 2], colors: [2, 3, 0, 1, 4] });
   // More watchers than losers.
-  assert.deepEqual(nextLineup([1, 2], 2, [3, 4, 5, 6, 7, 8]), { players: [2, 3, 4, 5, 6], queue: [7, 8, 1] });
+  assert.deepEqual(lineup([1, 2], 2, [3, 4, 5, 6, 7, 8]), { players: [2, 3, 4, 5, 6], queue: [7, 8, 1], colors: [1, 0, 2, 3, 4] });
   // No one waiting: the lineup is unchanged.
-  assert.deepEqual(nextLineup([1, 2, 3], 2, []), { players: [1, 2, 3], queue: [] });
+  assert.deepEqual(lineup([1, 2, 3], 2, []), { players: [1, 2, 3], queue: [], colors: [0, 1, 2] });
   // A draw only fills open seats.
-  assert.deepEqual(nextLineup([1, 2, 3, 4, 5], null, [6]), { players: [1, 2, 3, 4, 5], queue: [6] });
-  assert.deepEqual(nextLineup([1, 2, 3], null, [4, 5, 6]), { players: [1, 2, 3, 4, 5], queue: [6] });
-  // A departed winner counts as no winner.
-  assert.deepEqual(nextLineup([1, 2, 3, 4], 5, [6, 7]), { players: [1, 2, 3, 4, 6], queue: [7] });
+  assert.deepEqual(lineup([1, 2, 3, 4, 5], null, [6]), { players: [1, 2, 3, 4, 5], queue: [6], colors: [0, 1, 2, 3, 4] });
+  assert.deepEqual(lineup([1, 2, 3], null, [4, 5, 6]), { players: [1, 2, 3, 4, 5], queue: [6], colors: [0, 1, 2, 3, 4] });
+  // A departed winner counts as no winner; departed players' colours are reused.
+  assert.deepEqual(lineup([1, 3, 4], 2, [6, 7], [0, 2, 3]), { players: [1, 3, 4, 6, 7], queue: [], colors: [0, 2, 3, 1, 4] });
+  // Players keep their colours however seats shift.
+  assert.deepEqual(lineup([2, 3], 3, [8], [4, 1]), { players: [2, 3, 8], queue: [], colors: [4, 1, 0] });
 });

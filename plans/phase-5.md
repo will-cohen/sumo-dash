@@ -31,8 +31,8 @@ In progress. Decisions recorded 2026-12-08. Steps 1–9 done (step 5 render land
 
 ### 5.3 Winner-stays rotation
 
-9. **Rotation rule** — pure function `nextLineup(players, winner, observers)` per decisions D1/D3/D4, unit-tested (ties, full table, no observers, winner gone).
-10. **Apply at round start** — host computes the lineup when starting the next round; replaced players become observers. Single writer (host) → no duplicate/overfilled seats.
+9. **Rotation rule** — pure function `nextLineup(players, winner, queue, colors)` per decisions D1/D3/D4/D5, unit-tested (ties, full table, no observers, winner gone, colour reuse).
+10. **Apply at round start** — host computes the lineup when starting the next round; replaced players become observers. `session` stores the queue and per-seat colours; rendering, roster and banners use the seat's colour. Single writer (host) → no duplicate/overfilled seats.
 11. **Tests** — consecutive rounds with observers waiting: winner keeps seat, observers rotate in, nobody rejoins the room.
 
 ## Decisions
@@ -41,6 +41,7 @@ In progress. Decisions recorded 2026-12-08. Steps 1–9 done (step 5 render land
 - **D2 Host leaves: room ends.** Everyone sees "Host left" and New Room. The host keeps authority while observing after rotation; no migration.
 - **D3 Simultaneous final ring-out: draw, no rotation.** Lineup unchanged; only open seats fill.
 - **D4 Winner gone before next round: no winner.** Their seat opens; otherwise as D3.
+- **D5 Players keep their colour while seated.** Colour is stored per seat, not derived from seat order; a newcomer takes the lowest free colour.
 
 ## Out of scope
 

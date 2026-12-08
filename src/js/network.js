@@ -55,16 +55,19 @@ export function validSnapshot(value) {
 // Winner stays: open seats fill from the queue, then each remaining watcher replaces the
 // longest-seated loser, who goes to the back of the queue. `players` is in seat-age order and
 // holds only connected players; a draw or departed winner (not in `players`) only fills seats.
-export function nextLineup(players, winner, queue, max = MAX_PLAYERS) {
+// `colors` parallels `players`: players keep their colour, newcomers take the lowest free one.
+export function nextLineup(players, winner, queue, colors, max = MAX_PLAYERS) {
   const open = Math.max(0, max - players.length);
-  const waiting = queue.slice(open);
-  const seated = [...players, ...queue.slice(0, open)];
-  if (!players.includes(winner)) return { players: seated, queue: waiting };
-  const out = players.filter((id) => id !== winner).slice(0, waiting.length);
-  return {
-    players: [...seated.filter((id) => !out.includes(id)), ...waiting.slice(0, out.length)],
-    queue: [...waiting.slice(out.length), ...out],
-  };
+  let waiting = queue.slice(open);
+  let next = [...players, ...queue.slice(0, open)];
+  if (players.includes(winner)) {
+    const out = players.filter((id) => id !== winner).slice(0, waiting.length);
+    next = [...next.filter((id) => !out.includes(id)), ...waiting.slice(0, out.length)];
+    waiting = [...waiting.slice(out.length), ...out];
+  }
+  const kept = new Map(players.map((id, slot) => [id, colors[slot]]).filter(([id]) => next.includes(id)));
+  const free = [...Array(max).keys()].filter((color) => ![...kept.values()].includes(color));
+  return { players: next, queue: waiting, colors: next.map((id) => kept.get(id) ?? free.shift()) };
 }
 
 export function connectionOptions(url, configured = typeof __SIGNALING_URL__ === "undefined" ? "" : __SIGNALING_URL__) {
