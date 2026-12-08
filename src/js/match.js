@@ -1,39 +1,40 @@
 import { params } from "./tuning.js";
 
 export const STEP_MS = 1000 / 60;
+const SPAWN = 80; // spawn circle radius (px)
 
 export class Match {
-  constructor(physics) {
+  constructor(physics, count = 2) {
     this.physics = physics;
-    this.reset(0);
+    this.reset(0, count);
   }
 
-  reset(round) {
+  // Spawns `count` balls evenly on a circle, facing the centre; slot 0 starts on the left.
+  reset(round, count = this.count) {
+    this.count = count;
     this.physics.clearBalls();
-    this.physics.createBall(-80, 0);
-    this.physics.createBall(80, 0);
+    this.players = Array.from({ length: count }, (_, slot) => {
+      const angle = Math.PI + (2 * Math.PI * slot) / count;
+      const x = Math.round(SPAWN * Math.cos(angle));
+      const y = Math.round(SPAWN * Math.sin(angle));
+      this.physics.createBall(x, y);
+      const r = Math.hypot(x, y);
+      return { aim: { x: -x / r, y: -y / r }, charge: 0, cooldown: 0, strike: null, hit: null, cueAlpha: 1, out: false };
+    });
     this.applyParams();
     this.round = round;
     this.tick = 0;
     this.countdown = 180;
     this.phase = "countdown";
     this.winner = null;
-    this.acks = [0, 0];
-    this.players = [0, 1].map((slot) => ({
-      aim: { x: slot ? -1 : 1, y: 0 },
-      charge: 0,
-      cooldown: 0,
-      strike: null,
-      hit: null,
-      cueAlpha: 1,
-    }));
+    this.acks = Array(count).fill(0);
   }
 
   applyParams() {
     const { friction, restitution, damping, playerMass, opponentMass, arenaRadius } = params;
-    [playerMass, opponentMass].forEach((mass, slot) =>
-      this.physics.setBallProps(slot, { mass, friction, restitution, damping }),
-    );
+    this.players.forEach((_, slot) => this.physics.setBallProps(slot, {
+      mass: slot ? opponentMass : playerMass, friction, restitution, damping,
+    }));
     this.physics.arenaRadius = arenaRadius;
   }
 
@@ -47,7 +48,7 @@ export class Match {
     if (seq <= this.acks[slot]) return false;
     this.acks[slot] = seq;
     const player = this.players[slot];
-    if (this.phase !== "playing" || player.cooldown || player.strike) return false;
+    if (this.phase !== "playing" || player.out || player.cooldown || player.strike) return false;
     player.charge = Math.min(charge, params.maxCharge);
     const ratio = player.charge / params.maxCharge;
     const speed = params.minDashSpeed + (params.maxDashSpeed - params.minDashSpeed) * ratio;
@@ -74,19 +75,29 @@ export class Match {
         player.charge = 0;
         player.cooldown = params.cooldown;
       });
-      if (authoritative) {
-        const loser = [0, 1].find((slot) => this.physics.checkBallOutOfBounds(slot));
-        if (loser !== undefined) {
-          this.phase = "gameOver";
-          this.winner = 1 - loser;
-        }
-      }
+      if (authoritative) this.eliminate();
     }
     for (const player of this.players) {
       player.cueAlpha = Math.max(0, Math.min(1,
         player.cueAlpha + (player.cooldown ? -1 : 1) / params.cueFade,
       ));
     }
+  }
+
+  // Rings out every ball past the edge this tick; the last ball in wins, none left is a draw.
+  eliminate() {
+    this.players.forEach((player, slot) => {
+      if (!player.out && this.physics.checkBallOutOfBounds(slot)) this.setOut(slot, true);
+    });
+    const alive = this.players.flatMap((player, slot) => (player.out ? [] : [slot]));
+    if (alive.length > 1) return;
+    this.phase = "gameOver";
+    this.winner = alive[0] ?? null;
+  }
+
+  setOut(slot, out) {
+    this.players[slot].out = out;
+    this.physics.setEnabled(slot, !out);
   }
 
   snapshot() {
@@ -98,17 +109,20 @@ export class Match {
       winner: this.winner,
       acks: [...this.acks],
       players: structuredClone(this.players),
-      balls: [0, 1].map((slot) => this.physics.getBallState(slot)),
+      balls: this.players.map((_, slot) => this.physics.getBallState(slot)),
     };
   }
 
   restore(snapshot) {
-    if (snapshot.round !== this.round) this.reset(snapshot.round);
+    if (snapshot.round !== this.round || snapshot.players.length !== this.count) {
+      this.reset(snapshot.round, snapshot.players.length);
+    }
     const { round, tick, countdown, phase, winner } = snapshot;
     Object.assign(this, { round, tick, countdown, phase, winner });
     this.acks = [...snapshot.acks];
     this.players = structuredClone(snapshot.players);
     snapshot.balls.forEach((ball, slot) => this.physics.setBallState(slot, ball));
+    this.players.forEach((player, slot) => this.setOut(slot, player.out));
   }
 
   reconcile(snapshot, slot, pending) {
@@ -127,7 +141,7 @@ export class Match {
       this.step(false);
     }
     // An older snapshot must not undo a dash that the host has not received yet.
-    if (predicted) {
+    if (predicted && !this.players[slot].out) {
       this.physics.setBallState(slot, predicted.ball);
       this.players[slot] = predicted.player;
       this.acks[slot] = predicted.ack;

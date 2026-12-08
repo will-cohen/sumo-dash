@@ -2,7 +2,7 @@
 
 ## Status
 
-Planning. Decisions recorded 2026-12-08.
+In progress. Decisions recorded 2026-12-08. Step 1 done.
 
 ## Model
 

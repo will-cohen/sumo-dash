@@ -70,6 +70,11 @@ export class PhysicsEngine {
     Object.assign(ball, { x, y });
   }
 
+  // A disabled ball is out of the simulation: no motion, no collisions.
+  setEnabled(ballIndex, enabled) {
+    this.bodies[ballIndex].rigidBody.setEnabled(enabled);
+  }
+
   step() {
     if (!this.initialized) return;
     this.world.step();

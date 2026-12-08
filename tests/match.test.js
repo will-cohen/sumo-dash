@@ -109,3 +109,69 @@ test("in-flight snapshots do not rewind a locally predicted stroke or cooldown",
   assert.ok(guest.physics.getBallState(1).x > 80);
   assert.ok(guest.physics.getBallState(1).vx > 0);
 });
+
+async function createGroup(count) {
+  const match = await createMatch();
+  match.reset(0, count);
+  return match;
+}
+
+function ringOut(match, ...slots) {
+  for (const slot of slots) match.physics.setBallState(slot, { x: 0, y: 400, vx: 0, vy: 0 });
+  match.step();
+}
+
+test("two to five balls spawn evenly around the centre, facing inward", async () => {
+  for (let count = 2; count <= 5; count++) {
+    const match = await createGroup(count);
+    const balls = match.snapshot().balls;
+    assert.equal(balls.length, count);
+    assert.deepEqual(match.acks, Array(count).fill(0));
+    for (const [slot, ball] of balls.entries()) {
+      assert.ok(Math.abs(Math.hypot(ball.x, ball.y) - 80) < 1);
+      const { aim } = match.players[slot];
+      assert.ok(Math.abs(aim.x * ball.x + aim.y * ball.y + Math.hypot(ball.x, ball.y)) < 1e-9);
+    }
+  }
+});
+
+test("eliminated balls leave play and the last ball in wins", async () => {
+  const match = await createGroup(4);
+  play(match);
+  ringOut(match, 1);
+  assert.equal(match.players[1].out, true);
+  assert.equal(match.phase, "playing");
+  assert.equal(match.dash(1, { seq: 1, charge: 30, aim: { x: 1, y: 0 } }), false);
+  const { x, y } = match.physics.getBallState(1);
+  for (let tick = 0; tick < 10; tick++) match.step();
+  assert.deepEqual([match.physics.getBallState(1).x, match.physics.getBallState(1).y], [x, y]);
+  ringOut(match, 3);
+  assert.equal(match.phase, "playing");
+  ringOut(match, 0);
+  assert.equal(match.phase, "gameOver");
+  assert.equal(match.winner, 2);
+});
+
+test("simultaneous final ring-outs are a draw", async () => {
+  const match = await createGroup(3);
+  play(match);
+  ringOut(match, 0);
+  assert.equal(match.phase, "playing");
+  ringOut(match, 1, 2);
+  assert.equal(match.phase, "gameOver");
+  assert.equal(match.winner, null);
+});
+
+test("five-ball snapshots restore count and eliminations", async () => {
+  const host = await createGroup(5);
+  const guest = await createMatch();
+  play(host);
+  ringOut(host, 3);
+  guest.restore(host.snapshot());
+  assert.equal(guest.count, 5);
+  assert.deepEqual(guest.snapshot(), host.snapshot());
+  assert.equal(guest.physics.bodies[3].rigidBody.isEnabled(), false);
+  host.reset(1);
+  guest.restore(host.snapshot());
+  assert.equal(guest.physics.bodies[3].rigidBody.isEnabled(), true);
+});
