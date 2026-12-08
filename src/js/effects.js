@@ -19,7 +19,9 @@ export class Effects {
     this.reset();
   }
 
-  reset() {
+  // seats: colour index for each player slot.
+  reset(seats = [0, 1]) {
+    this.seats = seats;
     this.life.fill(0);
     this.touching = null; // contacts are only recorded on the first frame of a round
     this.cooldowns = [];
@@ -80,13 +82,13 @@ export class Effects {
       }
       this.cooldowns[slot] = player.cooldown;
       this.charges[slot] = player.charge;
-      if (Math.hypot(ball.vx, ball.vy) > TRAIL_SPEED) this.spawn(ball.x, ball.y, 1, slot, 0.3, 24, ball.radius * 0.6);
+      if (Math.hypot(ball.vx, ball.vy) > TRAIL_SPEED) this.spawn(ball.x, ball.y, 1, this.seats[slot], 0.3, 24, ball.radius * 0.6);
     });
 
     if (match.phase === "gameOver" && this.phase !== "gameOver" && match.winner !== null) {
       const ball = balls[match.winner];
       this.spawn(ball.x, ball.y, 60, this.gold, 5, 50, 3);
-      this.spawn(ball.x, ball.y, 40, match.winner, 4, 50, 4);
+      this.spawn(ball.x, ball.y, 40, this.seats[match.winner], 4, 50, 4);
       this.emit("win", { slot: match.winner });
     }
     this.phase = match.phase;

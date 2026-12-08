@@ -21,7 +21,11 @@ const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(va
 const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
 const validSession = (value) => value && typeof value.id === "string" && integer(value.host) &&
   Array.isArray(value.players) && value.players.length >= 1 && value.players.length <= MAX_PLAYERS &&
-  value.players.every(integer) && new Set(value.players).size === value.players.length;
+  value.players.every(integer) && new Set(value.players).size === value.players.length &&
+  Array.isArray(value.colors) && value.colors.length === value.players.length &&
+  value.colors.every((color) => integer(color) && color < MAX_PLAYERS) && new Set(value.colors).size === value.colors.length &&
+  Array.isArray(value.queue) && value.queue.every((id) => integer(id) && !value.players.includes(id)) &&
+  new Set(value.queue).size === value.queue.length;
 
 export function validControl(value) {
   return value && direction(value.aim) && integer(value.charge) && value.charge <= 180;
@@ -159,9 +163,15 @@ export class NetworkSync {
       .map(([id, state]) => ({
         name: typeof state.name === "string" ? state.name.slice(0, 20) : "Player",
         slot: players.indexOf(id),
+        color: this.colors()[players.indexOf(id)] ?? -1,
         me: id === this.doc.clientID,
       }))
       .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
+  }
+
+  // Colour index per seat; players keep theirs while seated.
+  colors() {
+    return this.session()?.colors ?? [0, 1];
   }
 
   isHost() {
@@ -174,6 +184,7 @@ export class NetworkSync {
 
   // A peer is gone once its state disappears, reports failure or falls silent.
   gone(id, now = performance.now()) {
+    if (id === this.doc.clientID) return false;
     const state = this.peer(id);
     return !state || state.failed || now - (this.lastSeen.get(id) ?? 0) > TIMEOUT_MS;
   }
@@ -182,7 +193,7 @@ export class NetworkSync {
   departed() {
     const now = performance.now();
     return this.established ? this.players().flatMap((id, slot) =>
-      id !== this.doc.clientID && this.gone(id, now) ? [slot] : []) : [];
+      this.gone(id, now) ? [slot] : []) : [];
   }
 
   // Host only: the seated guests whose payload belongs to the current session and round.
@@ -200,16 +211,23 @@ export class NetworkSync {
     return this.candidates().filter((id) => !players.includes(id) && !this.gone(id));
   }
 
-  // Host only: starts the next round, dropping departed players and seating waiting ones.
+  // Host only: starts the next round. Departed players leave, newcomers join the back of the
+  // queue, and the winner of a finished round stays while waiting players rotate in.
   advance() {
     const session = this.session();
-    const players = [
-      ...session.players.filter((id) => id === this.doc.clientID || !this.gone(id)),
-      ...this.waiting(),
-    ].slice(0, MAX_PLAYERS);
-    console.log("[net] next round", { round: this.round() + 1, players: players.length });
+    const seats = session.players.flatMap((id, slot) => (this.gone(id) ? [] : [[id, session.colors[slot]]]));
+    const waiting = this.waiting();
+    const queue = [
+      ...session.queue.filter((id) => waiting.includes(id)),
+      ...waiting.filter((id) => !session.queue.includes(id)),
+    ];
+    const { snapshot } = this.game ?? {};
+    const finished = snapshot?.round === this.round() && snapshot.phase === "gameOver" && snapshot.winner !== null;
+    const winner = finished ? session.players[snapshot.winner] : null;
+    const next = nextLineup(seats.map(([id]) => id), winner, queue, seats.map(([, color]) => color));
+    console.log("[net] next round", { round: this.round() + 1, players: next.players.length, queue: next.queue.length });
     this.doc.transact(() => {
-      this.match.set("session", { ...session, players });
+      this.match.set("session", { ...session, ...next });
       this.match.set("round", this.round() + 1);
     });
   }
@@ -237,7 +255,7 @@ export class NetworkSync {
       const players = this.candidates().slice(0, 2);
       if (players.length === 2 && players[0] === this.doc.clientID) {
         this.doc.transact(() => {
-          this.match.set("session", { id: crypto.randomUUID(), host: players[0], players });
+          this.match.set("session", { id: crypto.randomUUID(), host: players[0], players, colors: [0, 1], queue: [] });
           this.match.set("round", 0);
         });
       }
