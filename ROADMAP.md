@@ -2,20 +2,18 @@
 
 ## Current State
 
-🚀 **Starting from scratch.** The blog post is our north star—it describes the approach and principles we'll follow, but nothing is built yet.
+🚀 **Phases 0–3 are complete.** The existing app is live at https://sumo-dash.netlify.app/. Next: performance validation and polish.
 
 **Prerequisites:**
 - Planning Poker architecture (WebRTC + CRDT) exists and is proven. Sumo Dash reuses this for networking.
-- Signaling service exists as the `signaling-service/` git submodule (y-webrtc-compatible, runs via `docker compose up signaling` on port 4444).
+- Signaling is y-webrtc-compatible. For local hosting, clone the separate service into the gitignored `signaling-service/` directory and run `docker compose up signaling` on port 4444. Production uses a separately deployed secure WebSocket service.
 - Monorepo structure is in place (Docker-based toolchain, Makefile interface).
 - Core decision: Physics-based competitive arena game, two players, mouse + keyboard input.
 
-**What needs building:**
-- Physics engine integration (Rapier 2D)
-- Rendering pipeline (canvas or WebGL)
-- Input handling (mouse aiming, dash mechanic)
-- Network layer adapter (repurpose Planning Poker CRDT for game state)
-- UI/UX (lobby, game over, in-game HUD)
+**Remaining after Phase 3:**
+- Target-hardware performance and input-latency profiling
+- Long-running memory checks
+- Optional visual/audio polish
 
 ---
 
@@ -193,38 +191,44 @@ sumo-dash/
 
 ---
 
-## Phase 3: Network Sync & Two-Player (Days 4–5)
+## Phase 3: Network Sync & Two-Player ✅ COMPLETE (Days 4–5)
 
 **Goal**: Adapt Planning Poker's CRDT sync layer for game state. Two players should see the same physics and control their own balls.
 
 ### 3.1 Network Layer
-- **Adapt Planning Poker's CRDT**: Use for authoritative game state.
-- **Sync interval**: Send state every 100ms (from blog post tuning).
-- **State payload**: Ball positions, velocities, aiming state, dash cooldown, game phase.
+- **Adapt Planning Poker's CRDT**: Yjs + y-webrtc, with one authoritative physics peer. Shared seats/round use a Yjs map; high-frequency state uses ephemeral awareness.
+- **Sync interval**: Send state every 100ms, plus immediate dash, acknowledgement, and phase updates.
+- **State payload**: Both balls' positions, linear/angular velocities and rotations, aiming/charge state, dash cooldowns, countdown, game phase, winner, round/tick, and input acknowledgements.
 - **Peer discovery**: Connect through `signaling-service` (`ws://localhost:4444` in dev). The invite link carries the room name; both peers join that room and negotiate a direct WebRTC connection. Game state flows peer-to-peer, not through the server.
 
 **Acceptance criteria:**
 - Two clients can connect via shared link.
-- State syncs deterministically (same input → same output on both clients).
+- Both clients receive identical authoritative state for a given round/tick; fixed-step input replay is repeatable without assuming cross-machine lockstep.
 - Works with intentional network lag (simulate 50–200ms latency).
 
 ### 3.2 Input Handling (Networked)
 - **Local input**: Player's mouse/keyboard applies local physics immediately (optimistic update).
-- **Remote input**: Opponent's ball position corrects via CRDT sync.
-- **Collision handling**: Physics runs deterministically on both sides (same seed/frame counter).
+- **Remote input**: The authoritative peer processes sequenced dash requests. The guest reconciles both balls from complete snapshots, preserving local prediction until its input is acknowledged.
+- **Collision handling**: The red peer runs the canonical 60Hz simulation and decides both balls' collisions and the winner. The guest never declares an independent outcome.
 
 **Acceptance criteria:**
 - Each player controls their own ball.
-- Collisions resolve the same way on both clients.
-- No divergence after 5+ minutes of play.
+- Both clients converge to the same authoritative collision results and winner.
+- No persistent divergence after 5+ minutes of play, including simulated 200ms outgoing state latency on both clients.
 
 ### 3.3 Connection Handling
 - **Fallback message**: "Connection lost" if peer drops.
+- **Room handling**: Seats are fixed after pairing. Additional peers cannot take a seat or restart the match.
+- **Failure handling**: Explicit signaling/configuration/protocol errors, a two-second peer/stalled-loop timeout, paused physics after failure, and a **New room** action.
 - **Reconnect**: Optional for now (can skip for MVP).
 
 **Acceptance criteria:**
 - Clear indication if connection fails.
 - Game doesn't crash or hang.
+
+**Verified:** 8 unit regressions and 14 browser cases, including real WebRTC in separate contexts at 0/50/100/200ms outgoing state latency. The timed session lasted 310 seconds with 55 dashes and 27 rounds: authoritative packets matched exactly, round outcomes agreed, restored worlds agreed within float32 precision, and final positional error was below one canvas unit. Solo controls, natural wins, shared restarts, room-full behavior, disconnects, stopped loops, malformed state, teardown, viewport-scaled aiming, and the production build were also checked.
+
+See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device performance profiling and restrictive-network/TURN testing remain outside this phase.
 
 ---
 
@@ -294,5 +298,5 @@ sumo-dash/
 
 - **Phase 1 (Solo)**: Core physics work. Physics-driven gameplay is fun. 60 FPS target met.
 - **Phase 2 (Feel)**: Input tuning complete. Dash feels intentional and predictable. Sub-50ms input lag achieved.
-- **Phase 3 (Networked)**: Two players can connect and play deterministically. No divergence, clean synchronization.
+- **Phase 3 (Networked)**: Two players connect, control their own balls, and share authoritative collision/round outcomes. Prediction reconciles without persistent divergence.
 - **Phase 4 (Launch)**: Game is live and playable by a stranger with no explanation. Zero blocking bugs. Performance targets sustained.

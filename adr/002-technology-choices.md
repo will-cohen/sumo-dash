@@ -2,7 +2,7 @@
 
 ## Context
 
-Sumo Dash is a real-time multiplayer physics game that must run deterministically across two peers with low latency. Technology choices must balance shipping speed, performance, and simplicity. We reuse proven architecture from Planning Poker (WebRTC + CRDT) and add a physics-based game layer.
+Sumo Dash is a real-time multiplayer physics game that must keep two peers consistent with low latency. Technology choices must balance shipping speed, performance, and simplicity. We reuse proven architecture from Planning Poker (WebRTC + CRDT) and add a physics-based game layer.
 
 ## Decision
 
@@ -13,8 +13,8 @@ Sumo Dash is a real-time multiplayer physics game that must run deterministicall
 
 **Configuration:**
 - Rapier 2D (not 3D—simpler, faster, sufficient for a top-down arena game).
-- Deterministic stepping: Same seed/frame count → same output on both peers.
-- Fixed timestep: Decouple physics from render frame rate.
+- Fixed timestep: Decouple the 60Hz simulation from render frame rate.
+- Online consistency: One peer owns the complete physics world and round outcome. The guest predicts local input and reconciles from authoritative snapshots; cross-machine lockstep is not assumed.
 
 ### 2. Stimulus for Interactivity
 - **Why Stimulus**: Minimal JavaScript framework. Lightweight (10KB). No build step, no vDOM overhead, no magic.
@@ -38,8 +38,11 @@ Sumo Dash is a real-time multiplayer physics game that must run deterministicall
 
 ### 4. WebRTC + CRDT (from Planning Poker)
 - **Reuse**: Planning Poker already proved peer-to-peer networking with CRDTs.
-- **Why**: No backend required. No centralized server to maintain. Direct peer-to-peer sync.
-- **Game state**: Serialized as CRDT-compatible JSON. Synced every 100ms (from performance tuning in blog post).
+- **Why**: No centralized game backend. A lightweight signaling server handles discovery; game state travels directly peer-to-peer.
+- **Game state**: Complete authoritative snapshots and acknowledged input use ephemeral Yjs awareness every 100ms, plus immediate dash/phase updates. Stable player seats and the authoritative round use a shared Yjs map.
+- **Authority**: Slot 0/red resolves both balls' collisions and winners. Slot 1/green predicts its own dash immediately, then accepts corrections. Per-ball authority was replaced because independent owners can disagree about a collision.
+
+See [the phase 3 protocol](../plans/phase-3.md) for details.
 
 ### 5. Canvas for Rendering
 - **Why Canvas**: Direct, low-level control. Fast. No DOM overhead (unlike DOM rendering).

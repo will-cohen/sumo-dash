@@ -1,43 +1,50 @@
-# Phase 3 Plan: Network Sync & Two-Player
+# Phase 3: Network Sync & Two-Player
 
-## Sync model (decision)
+## Status
 
-**Owner-authoritative balls over Yjs + y-webrtc** (same stack as Planning Poker).
+Complete. Production build and automated multiplayer acceptance checks pass.
 
-- Both peers simulate both balls locally every frame (Rapier, fixed step).
-- Each peer **owns its own ball**: applies its dash immediately (optimistic), and publishes `{x, y, vx, vy, lost, round}` via Yjs awareness (per-peer, ephemeral, no doc history growth) every 100ms, plus immediately on dash release.
-- On receiving the opponent's state, the local copy of the opponent ball is snapped to it (blending deferred until playtest shows jitter).
-- Each peer only writes its own awareness state → no CRDT conflicts.
-- Simulation runs at a fixed 60 Hz step so peers on different refresh rates stay in step.
-- Opponent silent >2s → "Connection lost" (awareness alone takes 30s to notice a crash).
-- Loss is decided by the owner (my ball out → I publish `lost`), so both sides agree on the winner.
-- Round control (`round`) lives in a shared `match` map; Restart bumps `round`, both peers reset.
+## Authority decision
 
-Why not lockstep determinism: Rapier's compat build isn't guaranteed cross-machine deterministic, and lockstep adds input delay (breaks sub-50ms). Owner-authority matches roadmap 3.2 ("local applies immediately, remote corrects via sync").
+**One authoritative physics peer over Yjs + y-webrtc, with local prediction.**
 
-## Roles & rooms
+This replaces independent per-ball authority: two independent owners can resolve a collision differently and disagree about the round outcome. Slot 0/red now runs the canonical Rapier world for both balls and decides the winner. Slot 1/green predicts its own input, then reconciles against that world. Both use a fixed 60Hz timestep.
 
-- No `#room` in URL → solo mode (current behavior, unchanged).
-- "Play online" button → generates room id, sets `#room=<id>`, shows copyable invite link.
-- Slot assignment: lower Yjs `clientID` = ball 0 (left/red), other = ball 1. Third peer = ignored ("room full").
-- Game controller refactor: replace hardcoded ball `0` with `this.me` / `this.them`.
+This keeps local controls responsive without requiring cross-machine lockstep determinism or a centralized game server.
 
-## Steps (one atomic commit each)
+## Protocol
 
-1. **refactor**: parameterize local ball index (`this.me`) in `game.js`. No behavior change.
-2. **chore**: add `yjs`, `y-webrtc`; confirm esbuild bundle works (may need `--define:global=globalThis`).
-3. **feat**: `network.js` — `NetworkSync` wraps Y.Doc + WebrtcProvider (signaling `ws://localhost:4444`, overridable via `?signaling=`). API: `join(room)`, `publish(state)`, `onRemote(cb)`, `onPeers(cb)`, `slot`. Logs connection/peer events.
-4. **feat**: lobby UI — "Play online" button, invite link + copy, "Waiting for opponent…". Countdown starts when both peers present.
-5. **feat**: wire sync into game loop — 100ms publish, remote correction, owner-decided loss, synced restart.
-6. **feat**: "Connection lost" banner when peer count drops; game pauses, no crash.
-7. **feat**: `?lag=<ms>` debug param delaying inbound remote updates, to test 50–200ms.
-8. **docs**: update README/ROADMAP, mark Phase 3 complete after playtest.
+- The shared `match` map stores an immutable session ID and pair of player client IDs, plus the authoritative round number. Pairing waits for initial peer synchronization; latecomers cannot displace players.
+- Full snapshots use ephemeral Yjs awareness every 100ms, not accumulating document history. Dashes, input acknowledgements, and phase changes trigger immediate publication.
+- Snapshots include round/tick, countdown, phase, winner, both balls' positions/velocities/rotations/angular velocities, aim/charge/cooldown/cue state, and processed input sequence numbers.
+- The guest sends aim/charge and sequenced dash commands. Pending commands remain in its payload until acknowledged by the authority, so awareness coalescing cannot lose a release.
+- The authority validates commands and enforces charge/cooldown rules. Only it can advance the shared round; guest restarts are requests tagged with the current round.
+- Reconciliation discards stale rounds/ticks and replays bounded prediction. Unacknowledged local movement/stroke state is preserved until the authority receives it; older snapshots cannot continually rewind a dash.
+- Round changes clear input, pending commands, prediction, cooldowns, and both balls together.
 
-## Open questions
+## Rooms and failure handling
 
-- ~~Tuning panel online~~: decided, hidden online.
+- `/game/` is online by default: enter a name, copy the generated `#room=...` invite, and share it. `/game/?local` preserves solo mode and the tuning panel.
+- A third peer sees **Room full**; it cannot play or restart. Non-seated peers are ignored for gameplay and protocol compatibility checks. Seats are not reassigned after a disconnect.
+- Network heartbeats run independently of rendering. A missing/silent peer or a stopped game loop for two seconds pauses play and shows **Connection lost**; a live timer cannot mask a frozen simulation.
+- Signaling/handshake setup has a ten-second deadline. Invalid configuration, incompatible versions, malformed input, and malformed shared state produce explicit errors.
+- HTTPS requires `wss://`. Build-time `SIGNALING_URL` and `?signaling=` overrides are retained; HTTP development defaults to `ws://localhost:4444`.
+- `?lag=50`, `?lag=100`, or `?lag=200` delays outgoing awareness state by that many milliseconds. Apply it on both clients to exercise both directions. Document/room negotiation is not delayed.
+- Teardown releases delayed sends, heartbeat timers, provider/awareness resources, document/input listeners, and the Rapier world.
+
+## Validation
+
+Run `make setup SERVICES=test`, then `make test`.
+
+- Unit regressions cover fixed-step rules, snapshots, angular motion, prediction/acknowledgements, malformed payloads, and secure signaling configuration.
+- Browser regressions use isolated contexts and assert live WebRTC connections with no BroadcastChannel peers.
+- Coverage includes 0/50/100/200ms latency, independent controls, collision correction, natural wins, shared restarts, stable seats, connection failures, solo play, viewport-scaled aiming, and teardown.
+- The real-time five-minute test alternates attackers by round, compares received snapshots exactly against the authority, checks shared outcomes, and verifies final positional convergence.
+
+Results: 8 unit tests and 14 browser cases checked. The timed WebRTC session lasted 310 seconds with 55 dashes and 27 rounds at 200ms outgoing latency on both clients. Authoritative snapshots matched exactly; restored end-of-round physics matched within `0.00001` (float32 rotation rounding), and final positional error was below one canvas unit. Focused follow-up checks verified the 100ms WebRTC cadence, isolation from incompatible extra visitors, and that live heartbeat timers cannot mask a stopped game loop.
+
+The production build was verified with the existing secure signaling endpoint. Low-end hardware FPS, measured physical input latency, hour-long memory profiles, and cross-network NAT/TURN behavior are Phase 4/future checks, not claims of this playtest.
 
 ## Deferred
 
-- Reconnect, spectators, TURN server, param sync, rollback/prediction for the remote ball.
-- Rendering the opponent's cue/charge (they can't see you wind up yet).
+Reconnect, host migration, spectators, TURN relays, parameter synchronization, remote interpolation, and Phase 4 hardware/performance/audio work. Restrictive networks may require TURN; a paused/closed game must use a new room rather than silently migrating authority.
