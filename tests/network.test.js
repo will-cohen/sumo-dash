@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionOptions, validCommand, validControl, validSnapshot } from "../src/js/network.js";
+import { connectionOptions, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
 import { PhysicsEngine } from "../src/js/physics.js";
 import { Match } from "../src/js/match.js";
 
@@ -68,4 +68,22 @@ test("snapshots require complete, equally sized ball and player states", async (
   } finally {
     physics.reset();
   }
+});
+
+test("winner stays: open seats fill first, then the longest-seated losers rotate out", () => {
+  // Open seats fill in queue order.
+  assert.deepEqual(nextLineup([1, 2], 1, [3, 4]), { players: [1, 2, 3, 4], queue: [] });
+  // Full table: one watcher per longest-seated loser; replaced players queue at the back.
+  assert.deepEqual(nextLineup([1, 2, 3, 4, 5], 1, [6, 7]), { players: [1, 4, 5, 6, 7], queue: [2, 3] });
+  // Open seats first; newly seated players are not losers.
+  assert.deepEqual(nextLineup([1, 2, 3, 4], 3, [5, 6, 7]), { players: [3, 4, 5, 6, 7], queue: [1, 2] });
+  // More watchers than losers.
+  assert.deepEqual(nextLineup([1, 2], 2, [3, 4, 5, 6, 7, 8]), { players: [2, 3, 4, 5, 6], queue: [7, 8, 1] });
+  // No one waiting: the lineup is unchanged.
+  assert.deepEqual(nextLineup([1, 2, 3], 2, []), { players: [1, 2, 3], queue: [] });
+  // A draw only fills open seats.
+  assert.deepEqual(nextLineup([1, 2, 3, 4, 5], null, [6]), { players: [1, 2, 3, 4, 5], queue: [6] });
+  assert.deepEqual(nextLineup([1, 2, 3], null, [4, 5, 6]), { players: [1, 2, 3, 4, 5], queue: [6] });
+  // A departed winner counts as no winner.
+  assert.deepEqual(nextLineup([1, 2, 3, 4], 5, [6, 7]), { players: [1, 2, 3, 4, 6], queue: [7] });
 });

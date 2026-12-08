@@ -52,6 +52,21 @@ export function validSnapshot(value) {
       : value.winner === null);
 }
 
+// Winner stays: open seats fill from the queue, then each remaining watcher replaces the
+// longest-seated loser, who goes to the back of the queue. `players` is in seat-age order and
+// holds only connected players; a draw or departed winner (not in `players`) only fills seats.
+export function nextLineup(players, winner, queue, max = MAX_PLAYERS) {
+  const open = Math.max(0, max - players.length);
+  const waiting = queue.slice(open);
+  const seated = [...players, ...queue.slice(0, open)];
+  if (!players.includes(winner)) return { players: seated, queue: waiting };
+  const out = players.filter((id) => id !== winner).slice(0, waiting.length);
+  return {
+    players: [...seated.filter((id) => !out.includes(id)), ...waiting.slice(0, out.length)],
+    queue: [...waiting.slice(out.length), ...out],
+  };
+}
+
 export function connectionOptions(url, configured = typeof __SIGNALING_URL__ === "undefined" ? "" : __SIGNALING_URL__) {
   const signaling = new URL(url.searchParams.get("signaling") || configured || `ws://${url.hostname}:4444`);
   if (!["ws:", "wss:"].includes(signaling.protocol)) throw new Error("Signaling URL must use ws:// or wss://");
