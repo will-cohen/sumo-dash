@@ -4,6 +4,7 @@ import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
 import { Perf } from "./perf.js";
+import { Effects } from "./effects.js";
 import { Match, STEP_MS } from "./match.js";
 import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
@@ -20,6 +21,7 @@ export default class GameController extends Controller {
     this.physics = new PhysicsEngine();
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
+    this.effects = new Effects([...COLORS, "#ffd166", "#ffffff"]);
     this.me = 0;
     this.gameState = "loading";
     this.perf = new URL(location.href).searchParams.has("perf") ? new Perf() : null;
@@ -174,6 +176,7 @@ export default class GameController extends Controller {
 
   reset(round) {
     this.match.reset(round);
+    this.effects.reset();
     this.charge = 0;
     this.sequence = 0;
     this.pending = [];
@@ -195,7 +198,8 @@ export default class GameController extends Controller {
   update() {
     const now = performance.now();
     this.perf?.frame(now);
-    this.acc = Math.min(this.acc + now - this.lastTime, 250);
+    this.frameMs = now - this.lastTime;
+    this.acc = Math.min(this.acc + this.frameMs, 250);
     this.lastTime = now;
     if (this.input.consumeReset()) this.restart();
     for (; this.acc >= STEP_MS; this.acc -= STEP_MS) this.tick();
@@ -287,9 +291,11 @@ export default class GameController extends Controller {
   }
 
   render() {
+    const balls = [0, 1].map((slot) => this.physics.getBallState(slot));
+    this.effects.update(this.match, balls, this.frameMs);
     this.renderer.clear();
     this.renderer.drawArena(this.physics.getArenaRadius());
-    const balls = [0, 1].map((slot) => this.physics.getBallState(slot));
+    this.effects.draw(this.renderer.ctx, this.renderer.centerX, this.renderer.centerY);
     balls.forEach((ball, slot) => this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot], slot === this.me));
     if (this.gameState === "playing") {
       const mouse = this.input.getMousePos();
