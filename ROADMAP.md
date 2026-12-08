@@ -234,9 +234,9 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 
 ---
 
-## Phase 4: Performance Audit & Polish (Days 6+) 🚧 IN PROGRESS
+## Phase 4: Performance Audit & Polish ✅ COMPLETE (Days 6+)
 
-See [the phase 4 plan and results](./plans/phase-4.md).
+**Verified:** 60 FPS, under 0.3ms CPU per frame, 10–20ms release-to-render, and a flat heap over 4 minutes in automated headless runs (solo and two-player WebRTC), with effects on. Particles, synthesized sounds and a persisted mute toggle shipped. Live at https://sumo-dash.netlify.app/. See [the phase 4 plan and results](./plans/phase-4.md).
 
 **Goal**: Validate performance targets. Add visual/audio feedback. Ship something.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-4.1 and 4.2 done and verified in headless Chromium. Remaining: target-hardware and 1-hour checks (manual), playtest for feel, and the 4.3 launch check.
+Complete. Automated budgets verified in headless Chromium; live at https://sumo-dash.netlify.app/ and signed off after a playtest on 2026-12-08. Measured numbers from target hardware and an hour-long session were not recorded here.
 
 ## Already done
 
