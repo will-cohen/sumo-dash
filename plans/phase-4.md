@@ -18,6 +18,16 @@ In progress: 4.1 performance validation.
 2. **Automated perf check** — Playwright case: `?local&perf`, scripted dashes for 60s. Assert frame-time p95 < 16.7ms, input-to-visual < 50ms, heap growth under a fixed bound. Same harness for a 2-player WebRTC session.
 3. **Fix findings** — only if the probe shows a problem (known candidate: `getBallState` allocates per call each frame).
 
+**Results (headless Chromium in Docker, 60s per case, steady state):**
+
+| Case | FPS | CPU/frame (phys + draw + net) | Input→render | Heap growth after GC |
+|---|---|---|---|---|
+| Solo | 60 | 0.07 + 0.16 + 0 ms | 10–11 ms | 1.3 MB |
+| WebRTC host | 60 | 0.03 + 0.05 + 0.06 ms | 4–20 ms | 1.2 MB |
+| WebRTC guest | 60 | 0.03 + 0.04 + 0.04 ms | 14–19 ms | 0.8 MB |
+
+A 4-minute solo heap trace (GC'd every 30s, KB): 4457, 4603, 4654, 4656, 4664, 4666, 4668, 4665, 4668. Growth is warm-up that plateaus after ~1 minute; no leak. Step 3 needed no fixes. Input→render is measured to the end of the drawing frame; display scan-out adds up to one more frame (~17ms), still under 50ms.
+
 Manual (you): run `?perf` on the 2-year-old target laptop and leave a match open 1+ hour; record the numbers here.
 
 ### 4.2 Visual & audio polish
