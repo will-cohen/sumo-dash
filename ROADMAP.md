@@ -234,7 +234,9 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 
 ---
 
-## Phase 4: Performance Audit & Polish (Days 6+)
+## Phase 4: Performance Audit & Polish (Days 6+) 🚧 IN PROGRESS
+
+See [the phase 4 plan and results](./plans/phase-4.md).
 
 **Goal**: Validate performance targets. Add visual/audio feedback. Ship something.
 

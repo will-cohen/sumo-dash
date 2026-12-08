@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress: 4.1 performance validation.
+4.1 and 4.2 done and verified in headless Chromium. Remaining: target-hardware and 1-hour checks (manual), playtest for feel, and the 4.3 launch check.
 
 ## Already done
 
@@ -33,10 +33,12 @@ Manual (you): run `?perf` on the 2-year-old target laptop and leave a match open
 ### 4.2 Visual & audio polish
 
 4. **Renderer fixes** — ball outline uses the ball's own color (currently hard-coded red); the player's own ball gets a highlight ring; the reticle gets a cheap glow (layered alpha strokes, no `shadowBlur`).
-5. **Particles** — `src/js/particles.js`: a fixed-size preallocated pool (no per-frame allocation). Dash trail, collision spark, win burst. Driven from render-side state changes (dash start, ball contact, phase → gameOver), so it never touches physics or the network protocol and works the same on both peers.
+5. **Particles** — `src/js/effects.js`: a fixed-size preallocated pool (no per-frame allocation). Dash trail, collision spark, win burst. Driven from render-side state changes (dash start, ball contact, phase → gameOver), so it never touches physics or the network protocol and works the same on both peers.
 6. **Audio** — `src/js/audio.js`: Web Audio oscillators, no asset files. Dash beep (pitch rises with charge), collision thud (volume scales with impact speed), win fanfare. Same triggers as particles. Created on first click to satisfy autoplay rules.
 7. **Sound toggle** — a mute button by Restart, plus `M`, persisted in `localStorage`.
-8. **Effects cost check** — rerun step 2 with effects on; must stay within budget.
+8. **Effects cost check** — rerun step 2 with effects on; must stay within budget. Result: render cost rose ~0.02 ms/frame (0.16 → 0.18 solo); all budgets held.
+
+`tests/browser/polish.spec.js` checks that dash/hit sounds fire, audio unlocks, and the toggle works by button and `M` and persists across reloads.
 
 ### 4.3 Hosting & launch
 
