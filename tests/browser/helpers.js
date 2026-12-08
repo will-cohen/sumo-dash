@@ -95,3 +95,21 @@ export async function dash(peer, target, charge = 18) {
   return charged;
 }
 
+
+// Host and guest pair up, extra peers queue, and one restart seats everyone in join order.
+export async function group(browser, baseURL, count, lag = 0, query = "") {
+  const { host, guest, invite } = await pair(browser, baseURL, lag, query);
+  const peers = [host, guest];
+  for (let n = 2; n < count; n++) {
+    const peer = await player(browser, invite, `Player ${n + 1}`);
+    await expect(peer.page.getByRole("status")).toHaveText("Next round", { timeout: 15000 });
+    peers.push(peer);
+  }
+  if (count > 2) await guest.page.getByRole("button", { name: "Restart (R)" }).click();
+  for (const [slot, { page }] of peers.entries()) {
+    await expect.poll(async () => (await inspect(page)).slot, { timeout: 15000 }).toBe(slot);
+    await expect.poll(async () => (await inspect(page)).state, { timeout: 15000 }).toBe("ready");
+    await expect.poll(async () => (await inspect(page)).match.players.length).toBe(count);
+  }
+  return { peers, invite };
+}

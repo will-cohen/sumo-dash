@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { closeContexts, player, inspect, pair, playing, dash } from "./helpers.js";
+import { closeContexts, player, inspect, pair, group, playing, dash } from "./helpers.js";
 
 test.afterEach(closeContexts);
 
@@ -53,6 +53,42 @@ for (const lag of [0, 50, 100, 200]) {
     for (const peer of [host, guest]) {
       await expect.poll(async () => (await inspect(peer.page)).match.round).toBe(round + 1);
       await expect.poll(async () => (await inspect(peer.page)).match.phase).toBe("countdown");
+      expect(peer.errors).toEqual([]);
+    }
+  });
+}
+
+for (const [count, lag] of [[3, 0], [3, 200], [5, 0], [5, 200]]) {
+  test(`${count} players at ${lag}ms control only their own balls and agree on eliminations and the winner`, async ({ browser, baseURL }) => {
+    test.setTimeout(120000);
+    const { peers } = await group(browser, baseURL, count, lag);
+    const [host] = peers;
+    await playing(...peers);
+    for (const [slot, peer] of peers.entries()) {
+      // A short sideways dash keeps every ball in the ring.
+      const ball = (await inspect(peer.page)).match.balls[slot];
+      const r = Math.hypot(ball.x, ball.y);
+      expect(await dash(peer, { x: ball.x - (ball.y / r) * 60, y: ball.y + (ball.x / r) * 60 }, 1)).toBe(true);
+      await expect.poll(async () => (await inspect(host.page)).match.acks)
+        .toEqual(Array.from({ length: count }, (_, other) => Number(other <= slot)));
+      await expect.poll(async () => (await inspect(host.page)).match.players[slot].cooldown).toBeGreaterThan(0);
+    }
+    const ringOut = (slot) => host.page.evaluate(async (slot) => {
+      const { app } = await import("/js/bundle.js");
+      app.getControllerForElementAndIdentifier(document.getElementById("app"), "game")
+        .physics.setBallState(slot, { x: 0, y: 300, vx: 0, vy: 0 });
+    }, slot);
+    const winner = count - 1;
+    for (const slot of [...Array(winner).keys()].reverse()) {
+      await ringOut(slot);
+      for (const { page } of peers) {
+        await expect.poll(async () => (await inspect(page)).match.players[slot].out).toBe(true);
+      }
+    }
+    const name = ["Red", "Green", "Blue", "Orange", "Purple"][winner];
+    for (const [slot, peer] of peers.entries()) {
+      await expect(peer.page.getByRole("status")).toHaveText(slot === winner ? "You win!" : `${name} wins!`);
+      expect((await inspect(peer.page)).match.winner).toBe(winner);
       expect(peer.errors).toEqual([]);
     }
   });

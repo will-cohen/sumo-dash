@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress. Decisions recorded 2026-12-08. Steps 1–5 done (step 5 render landed early with step 4).
+In progress. Decisions recorded 2026-12-08. Steps 1–6 done (step 5 render landed early with step 4).
 
 ## Model
 
@@ -21,6 +21,8 @@ In progress. Decisions recorded 2026-12-08. Steps 1–5 done (step 5 render land
 4. **Open-seat filling** — at each new round the host seats waiting peers in join order up to 5; until then they are observers ("Next round"). Initial session starts at 2 players as today.
 5. **Render & roster for N** — 5 colors, labels, "You: <color>", banners ("Blue wins!", "Eliminated"). HUD unchanged.
 6. **Tests** — browser cases for 3 and 5 players at 0/200ms lag: independent controls, agreed eliminations and winner. Rerun perf spec with 5 players (60 FPS, <50ms input).
+
+**5.1 results (headless Chromium in Docker, all peers on one machine):** 3- and 5-player matches at 0 and 200ms lag pass: each player's dash is acknowledged only for their own slot, and every peer agrees on each elimination and the winner. Five-player 60s session: 60 FPS on all five peers, CPU 0.03 + 0.06 + 0.05 ms/frame (physics + render + network), input→render 3–17 ms, heap growth after GC 0.05–0.8 MB. The 5-minute two-player test still passes (27 rounds, 55 dashes, 200ms lag). Target-hardware numbers are still a manual check.
 
 ### 5.2 Live observers
 

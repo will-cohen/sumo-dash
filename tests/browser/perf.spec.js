@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { closeContexts, inspect, pair, playing, dash } from "./helpers.js";
+import { closeContexts, inspect, pair, group, playing, dash } from "./helpers.js";
 
 // CPU per frame: half of a 60Hz frame, leaving headroom for slower hardware.
 const CPU_BUDGET_MS = 8;
@@ -67,4 +67,18 @@ test("two-player WebRTC play holds budgets on host and guest", async ({ browser,
   }
   await check(host.page, before[0]);
   await check(guest.page, before[1]);
+});
+
+test("five-player WebRTC play holds budgets on every peer", async ({ browser, baseURL }) => {
+  const { peers } = await group(browser, baseURL, 5, 0, "&perf");
+  await playing(...peers);
+  const before = await Promise.all(peers.map(({ page }) => heap(page)));
+  for (const end = Date.now() + PLAY_MS; Date.now() < end;) {
+    for (const [slot, peer] of peers.entries()) {
+      const { match } = await inspect(peer.page);
+      if (!match.players[slot].out) await dash(peer, match.balls[(slot + 1) % peers.length]);
+    }
+    await restartIfOver(peers[0].page);
+  }
+  for (const [slot, { page }] of peers.entries()) await check(page, before[slot]);
 });
