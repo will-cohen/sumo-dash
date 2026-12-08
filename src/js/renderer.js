@@ -75,10 +75,10 @@ export class CanvasRenderer {
     this.ctx.globalAlpha = 1;
   }
 
-  drawHUD(text) {
+  drawHUD(text, y = 30) {
     this.ctx.fillStyle = "#00d4ff";
     this.ctx.font = "14px monospace";
-    this.ctx.fillText(text, 20, 30);
+    this.ctx.fillText(text, 20, y);
   }
 
   drawStatus(text, color = "#ffffff", size = 48) {

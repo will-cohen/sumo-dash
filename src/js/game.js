@@ -3,6 +3,7 @@ import { PhysicsEngine } from "./physics.js";
 import { CanvasRenderer } from "./renderer.js";
 import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
+import { Perf } from "./perf.js";
 import { Match, STEP_MS } from "./match.js";
 import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
@@ -21,6 +22,7 @@ export default class GameController extends Controller {
     this.input = new InputHandler(this.canvas);
     this.me = 0;
     this.gameState = "loading";
+    this.perf = new URL(location.href).searchParams.has("perf") ? new Perf() : null;
     const physics = this.physics;
     try {
       await physics.init();
@@ -90,6 +92,12 @@ export default class GameController extends Controller {
   }
 
   onNetChange() {
+    const t0 = performance.now();
+    this.handleNetChange();
+    this.perf?.add("net", t0);
+  }
+
+  handleNetChange() {
     this.renderRoster();
     const slot = this.net.slot();
     const session = this.net.session();
@@ -186,11 +194,15 @@ export default class GameController extends Controller {
 
   update() {
     const now = performance.now();
+    this.perf?.frame(now);
     this.acc = Math.min(this.acc + now - this.lastTime, 250);
     this.lastTime = now;
     if (this.input.consumeReset()) this.restart();
     for (; this.acc >= STEP_MS; this.acc -= STEP_MS) this.tick();
+    const t0 = performance.now();
     this.render();
+    this.perf?.add("render", t0);
+    this.perf?.rendered();
     this.gameLoop = requestAnimationFrame(() => this.update());
   }
 
@@ -205,6 +217,7 @@ export default class GameController extends Controller {
       command = { seq: ++this.sequence, tick: this.match.tick, aim, charge: this.charge };
       if (this.net && this.me === 1) this.pending.push(command);
       this.match.dash(this.me, command);
+      this.perf?.input(this.input.releasedAt);
       this.charge = 0;
     }
     this.localControl = { aim, charge: this.charge };
@@ -221,9 +234,13 @@ export default class GameController extends Controller {
       this.match.setControl(1, this.remoteInput.control);
       for (const dash of this.remoteInput.commands) this.match.dash(1, dash);
     }
+    let t0 = performance.now();
     this.match.step(!this.net || this.me === 0);
+    this.perf?.add("physics", t0);
     this.gameState = this.match.phase;
+    t0 = performance.now();
     this.publish(command || phase !== this.match.phase || ack !== this.match.acks[1]);
+    this.perf?.add("net", t0);
     if (phase !== this.match.phase) this.renderStatus();
   }
 
@@ -284,6 +301,7 @@ export default class GameController extends Controller {
     const player = this.match.players[this.me];
     const you = this.net && this.net.slot() >= 0 ? `You: ${this.me ? "green" : "red"} | ` : "";
     this.renderer.drawHUD(`${you}FPS: ${this.renderer.frame()} | Cooldown: ${player.cooldown} | Charge: ${Math.round(player.charge / params.maxCharge * 100)}%`);
+    if (this.perf) this.renderer.drawHUD(this.perf.text || "perf: measuring…", 50);
     const banner = this.bannerText();
     if (banner) this.renderer.drawStatus(banner);
   }

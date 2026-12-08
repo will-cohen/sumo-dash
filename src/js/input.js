@@ -33,7 +33,9 @@ export class InputHandler {
     }, options);
 
     document.addEventListener("mouseup", (e) => {
-      if (e.button === 0) this.mouseDown = false;
+      if (e.button !== 0) return;
+      this.mouseDown = false;
+      this.releasedAt = e.timeStamp;
     }, options);
 
     document.addEventListener("keydown", (e) => {
