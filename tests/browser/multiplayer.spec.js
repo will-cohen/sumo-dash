@@ -97,7 +97,7 @@ for (const [count, lag] of [[3, 0], [3, 200], [5, 0], [5, 200]]) {
 test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
-  await expect(extra.page.getByRole("status")).toHaveText("Next round");
+  await expect(extra.page.getByRole("status")).toHaveText("Watching");
   await expect(extra.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
   await extra.page.evaluate(async () => {
     const { app } = await import("/js/bundle.js");
@@ -131,8 +131,8 @@ test("an incompatible waiting peer is never seated or able to restart, and a dep
 test("waiting peers are seated at the next round and departed players are dropped", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Blue");
-  await expect(extra.page.getByRole("status")).toHaveText("Next round");
-  await expect(host.page.locator("#roster")).toContainText("next round");
+  await expect(extra.page.getByRole("status")).toHaveText("Watching");
+  await expect(host.page.locator("#roster")).toContainText("watching");
   expect((await inspect(host.page)).match.players).toHaveLength(2);
   await guest.page.getByRole("button", { name: "Restart (R)" }).click();
   for (const [peer, slot] of [[host, 0], [guest, 1], [extra, 2]]) {

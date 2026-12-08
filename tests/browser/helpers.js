@@ -102,7 +102,7 @@ export async function group(browser, baseURL, count, lag = 0, query = "") {
   const peers = [host, guest];
   for (let n = 2; n < count; n++) {
     const peer = await player(browser, invite, `Player ${n + 1}`);
-    await expect(peer.page.getByRole("status")).toHaveText("Next round", { timeout: 15000 });
+    await expect(peer.page.getByRole("status")).toHaveText("Watching", { timeout: 15000 });
     peers.push(peer);
   }
   if (count > 2) await guest.page.getByRole("button", { name: "Restart (R)" }).click();

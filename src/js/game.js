@@ -110,7 +110,7 @@ export default class GameController extends Controller {
     this.renderRoster();
     const slot = this.net.slot();
     const session = this.net.session();
-    if (session && slot >= 0 && session.players.length > 1) {
+    if (session && session.players.length > 1) {
       const key = `${session.id}:${this.net.round()}`;
       if (key !== this.roundKey) {
         this.roundKey = key;
@@ -120,8 +120,8 @@ export default class GameController extends Controller {
         this.reset(this.net.round(), session.players.length);
       }
     }
-    this.gameState = this.net.state === "ready" ? this.match.phase : this.net.state;
-    if (slot >= 0 && this.net.state === "ready" && this.roundKey) {
+    this.gameState = this.live() ? this.match.phase : this.net.state;
+    if (this.live() && this.roundKey) {
       if (this.host) {
         for (const { slot: guest, state: { game } } of this.net.guests()) {
           if (!game) continue;
@@ -141,7 +141,7 @@ export default class GameController extends Controller {
           this.pending = this.pending.filter((command) => command.seq > snapshot.acks[this.me]);
           this.match.reconcile(snapshot, this.me, this.pending);
           this.lastSnapshot = snapshot;
-          this.match.setControl(this.me, this.localControl);
+          if (this.me >= 0) this.match.setControl(this.me, this.localControl);
           this.gameState = this.match.phase;
         }
       }
@@ -166,7 +166,7 @@ export default class GameController extends Controller {
         label.textContent = name;
         const tag = document.createElement("span");
         tag.className = "ml-auto text-xs text-slate-400 shrink-0";
-        tag.textContent = [me && "you", slot < 0 && "next round"].filter(Boolean).join(", ");
+        tag.textContent = [me && "you", slot < 0 && "watching"].filter(Boolean).join(", ");
         li.append(dot, label, tag);
         return li;
       }),
@@ -204,9 +204,9 @@ export default class GameController extends Controller {
     this.pending = [];
     this.remoteInputs = new Map();
     this.lastSnapshot = null;
-    this.localControl = { aim: { ...this.match.players[this.me].aim }, charge: 0 };
+    this.localControl = { aim: { ...(this.match.players[this.me]?.aim ?? { x: 1, y: 0 }) }, charge: 0 };
     this.input.reset();
-    this.gameState = this.net && this.net.state !== "ready" ? this.net.state : this.match.phase;
+    this.gameState = this.live() ? this.match.phase : this.net.state;
     this.publish(true);
     this.renderStatus();
   }
@@ -253,10 +253,10 @@ export default class GameController extends Controller {
   }
 
   tick() {
-    if (this.connectionError || (this.net && (this.net.state !== "ready" || (!this.host && !this.lastSnapshot)))) return;
+    if (this.connectionError || !this.live() || (!this.host && !this.lastSnapshot)) return;
     const phase = this.match.phase;
     const acks = String(this.match.acks);
-    const command = this.captureInput();
+    const command = this.me >= 0 && this.captureInput();
     let forfeit = false;
     if (this.host) {
       for (const [slot, { control, commands }] of this.remoteInputs) {
@@ -275,28 +275,34 @@ export default class GameController extends Controller {
     if (phase !== this.match.phase) this.renderStatus();
   }
 
+  // Players and watchers both run the shared world once connected.
+  live() {
+    return !this.net || ["ready", "watching"].includes(this.net.state);
+  }
+
   bannerText() {
     if (this.connectionError || this.net?.state === "error") return "Connection error";
-    if (this.net && this.net.state !== "ready") return this.net.statusText;
+    if (!this.live()) return this.net.statusText;
     if (this.match.phase === "gameOver") {
       if (this.match.winner === null) return "Draw!";
       return this.match.winner === this.me ? "You win!" : `${NAMES[this.match.winner]} wins!`;
     }
-    if (this.match.players[this.me].out) return "Eliminated";
+    if (this.match.players[this.me]?.out) return "Eliminated";
     if (this.match.countdown > 0) return String(Math.ceil(this.match.countdown / 60));
     if (this.match.countdown > -40) return "Play";
   }
 
   renderStatus() {
     const status = this.element.querySelector("#connectionStatus");
-    const text = this.connectionError ?? (this.net && this.net.state !== "ready"
+    const text = this.connectionError ?? (this.net && !this.live()
       ? this.net.statusText
       : this.match?.phase === "gameOver" ? this.bannerText()
+        : this.me < 0 ? this.net.statusText
         : this.match?.phase === "playing" ? "Playing" : "Round starting…");
     if (status.textContent !== text) status.textContent = text;
     status.dataset.state = this.connectionError ? "error" : this.net?.state ?? this.gameState;
     this.element.querySelector("#restart").disabled = Boolean(this.connectionError ||
-      (this.net && (this.net.state !== "ready" || this.net.slot() < 0)));
+      (this.net && (!this.live() || this.me < 0)));
     const newRoom = this.element.querySelector("#newRoom");
     newRoom.classList.toggle("hidden", !this.connectionError && !["error", "disconnected"].includes(this.net?.state));
     newRoom.href = `${location.pathname}${location.search}`;
@@ -330,16 +336,19 @@ export default class GameController extends Controller {
     balls.forEach((ball, slot) => {
       if (!this.match.players[slot].out) this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot], slot === this.me);
     });
+    const player = this.match.players[this.me];
     if (this.gameState === "playing") {
-      const mouse = this.input.getMousePos();
-      this.renderer.drawReticle(mouse.x, mouse.y);
+      if (player) {
+        const mouse = this.input.getMousePos();
+        this.renderer.drawReticle(mouse.x, mouse.y);
+      }
       balls.forEach((ball, slot) => {
         if ((this.net || slot === this.me) && !this.match.players[slot].out) this.drawCue(slot, ball);
       });
     }
-    const player = this.match.players[this.me];
-    const you = this.net && this.net.slot() >= 0 ? `You: ${NAMES[this.me].toLowerCase()} | ` : "";
-    this.renderer.drawHUD(`${you}FPS: ${this.renderer.frame()} | Cooldown: ${player.cooldown} | Charge: ${Math.round(player.charge / params.maxCharge * 100)}%`);
+    const you = !this.net ? "" : player ? `You: ${NAMES[this.me].toLowerCase()} | ` : "Watching | ";
+    const stats = player ? ` | Cooldown: ${player.cooldown} | Charge: ${Math.round(player.charge / params.maxCharge * 100)}%` : "";
+    this.renderer.drawHUD(`${you}FPS: ${this.renderer.frame()}${stats}`);
     if (this.perf) this.renderer.drawHUD(this.perf.text || "perf: measuring…", 50);
     const banner = this.bannerText();
     if (banner) this.renderer.drawStatus(banner);

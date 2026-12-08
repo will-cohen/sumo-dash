@@ -11,7 +11,7 @@ const LABELS = {
   waiting: "Waiting for opponent…",
   ready: "Connected",
   disconnected: "Connection lost",
-  queued: "Next round",
+  watching: "Watching",
 };
 
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -243,11 +243,11 @@ export class NetworkSync {
       const joined = this.isHost()
         ? players.every((player) => player === host || this.peer(player)?.session === id)
         : this.peer(host)?.session === id;
-      if (this.slot() < 0 && !this.isHost()) state = "queued";
-      else if (players.length < 2) state = "waiting";
+      if (players.length < 2) state = "waiting";
       else if (this.established && !this.isHost() && this.gone(host, now)) return this.hostLost();
       else if (this.established || (joined && this.synced)) {
-        state = "ready";
+        // Unseated peers watch the host's world; they wait to be seated at the next round.
+        state = this.slot() < 0 && !this.isHost() ? "watching" : "ready";
         this.established = true;
       } else if (now - this.sessionAt > CONNECT_MS) {
         return this.fail("Unable to synchronize with opponent");
