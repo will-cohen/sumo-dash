@@ -7,8 +7,11 @@ const TRAIL_SPEED = 150; // px/s
 const FRAME_MS = 1000 / 60;
 
 export class Effects {
+  // colors: one per player slot; gold and white are appended for sparks.
   constructor(colors) {
-    this.colors = colors;
+    this.colors = [...colors, "#ffd166", "#ffffff"];
+    this.gold = colors.length;
+    this.white = colors.length + 1;
     for (const key of ["x", "y", "vx", "vy", "life", "ttl", "size"]) this[key] = new Float32Array(MAX);
     this.color = new Uint8Array(MAX);
     this.next = 0;
@@ -18,9 +21,9 @@ export class Effects {
 
   reset() {
     this.life.fill(0);
-    this.touching = true; // balls never start touching; avoids a spark on round reset
-    this.cooldowns = [0, 0];
-    this.charges = [0, 0];
+    this.touching = null; // contacts are only recorded on the first frame of a round
+    this.cooldowns = [];
+    this.charges = [];
     this.phase = null;
   }
 
@@ -51,22 +54,28 @@ export class Effects {
   }
 
   update(match, balls, dt) {
-    const [a, b] = balls;
-    const touching = Math.hypot(a.x - b.x, a.y - b.y) <= a.radius + b.radius + 1;
-    if (touching && !this.touching) {
-      const impact = Math.hypot(a.vx - b.vx, a.vy - b.vy);
-      const x = (a.x + b.x) / 2;
-      const y = (a.y + b.y) / 2;
-      this.spawn(x, y, Math.min(8 + impact / 20, 40), 2, 2 + impact / 150, 28, 4);
-      this.emit("hit", { impact });
+    const touching = new Set();
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i];
+        const b = balls[j];
+        if (match.players[i].out || match.players[j].out ||
+          Math.hypot(a.x - b.x, a.y - b.y) > a.radius + b.radius + 1) continue;
+        const key = i * balls.length + j;
+        touching.add(key);
+        if (!this.touching || this.touching.has(key)) continue;
+        const impact = Math.hypot(a.vx - b.vx, a.vy - b.vy);
+        this.spawn((a.x + b.x) / 2, (a.y + b.y) / 2, Math.min(8 + impact / 20, 40), this.gold, 2 + impact / 150, 28, 4);
+        this.emit("hit", { impact });
+      }
     }
     this.touching = touching;
 
     match.players.forEach((player, slot) => {
       const ball = balls[slot];
-      if (player.cooldown > this.cooldowns[slot] && player.hit) {
+      if (player.cooldown > (this.cooldowns[slot] ?? 0) && player.hit) {
         const back = { x: -player.hit.dir.x, y: -player.hit.dir.y };
-        this.spawn(ball.x, ball.y, 12, 3, 3, 22, 3, back, 0.5);
+        this.spawn(ball.x, ball.y, 12, this.white, 3, 22, 3, back, 0.5);
         this.emit("dash", { slot, power: Math.min(this.charges[slot] / params.maxCharge, 1) });
       }
       this.cooldowns[slot] = player.cooldown;
@@ -76,7 +85,7 @@ export class Effects {
 
     if (match.phase === "gameOver" && this.phase !== "gameOver" && match.winner !== null) {
       const ball = balls[match.winner];
-      this.spawn(ball.x, ball.y, 60, 2, 5, 50, 3);
+      this.spawn(ball.x, ball.y, 60, this.gold, 5, 50, 3);
       this.spawn(ball.x, ball.y, 40, match.winner, 4, 50, 4);
       this.emit("win", { slot: match.winner });
     }

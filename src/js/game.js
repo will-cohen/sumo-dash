@@ -9,7 +9,7 @@ import { Sound } from "./audio.js";
 import { Match, STEP_MS } from "./match.js";
 import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
-const COLORS = ["#e94560", "#16c784"];
+const COLORS = ["#e94560", "#16c784", "#3b82f6", "#f59e0b", "#a855f7"];
 
 export default class GameController extends Controller {
   async connect() {
@@ -22,7 +22,7 @@ export default class GameController extends Controller {
     this.physics = new PhysicsEngine();
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
-    this.effects = new Effects([...COLORS, "#ffd166", "#ffffff"]);
+    this.effects = new Effects(COLORS);
     this.sound = new Sound();
     this.effects.on((event, detail) => this.sound.play(event, detail));
     document.addEventListener("pointerdown", () => this.sound.unlock(), { signal: this.events.signal });
@@ -320,17 +320,19 @@ export default class GameController extends Controller {
   }
 
   render() {
-    const balls = [0, 1].map((slot) => this.physics.getBallState(slot));
+    const balls = this.match.players.map((_, slot) => this.physics.getBallState(slot));
     this.effects.update(this.match, balls, this.frameMs);
     this.renderer.clear();
     this.renderer.drawArena(this.physics.getArenaRadius());
     this.effects.draw(this.renderer.ctx, this.renderer.centerX, this.renderer.centerY);
-    balls.forEach((ball, slot) => this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot], slot === this.me));
+    balls.forEach((ball, slot) => {
+      if (!this.match.players[slot].out) this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[slot], slot === this.me);
+    });
     if (this.gameState === "playing") {
       const mouse = this.input.getMousePos();
       this.renderer.drawReticle(mouse.x, mouse.y);
       balls.forEach((ball, slot) => {
-        if (this.net || slot === this.me) this.drawCue(slot, ball);
+        if ((this.net || slot === this.me) && !this.match.players[slot].out) this.drawCue(slot, ball);
       });
     }
     const player = this.match.players[this.me];
