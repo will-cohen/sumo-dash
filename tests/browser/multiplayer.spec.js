@@ -44,7 +44,7 @@ for (const lag of [0, 50, 100, 200]) {
       const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
       game.physics.setBallState(0, { x: 280, y: 0, vx: 0, vy: 0 });
     });
-    await expect(host.page.getByRole("status")).toHaveText("Opponent wins!");
+    await expect(host.page.getByRole("status")).toHaveText("Green wins!");
     await expect(guest.page.getByRole("status")).toHaveText("You win!");
     await sameWorld(host, guest);
     await identicalSnapshot(host, guest);
@@ -107,9 +107,20 @@ test("waiting peers are seated at the next round and departed players are droppe
   await playing(host, guest, extra);
   await dash(extra, { x: 0, y: 0 });
   await expect.poll(async () => (await inspect(host.page)).match.acks[2]).toBe(1);
+  await host.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    app.getControllerForElementAndIdentifier(document.getElementById("app"), "game")
+      .physics.setBallState(0, { x: 280, y: 0, vx: 0, vy: 0 });
+  });
+  const banner = (page) => page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    return app.getControllerForElementAndIdentifier(document.getElementById("app"), "game").bannerText();
+  });
+  await expect.poll(() => banner(host.page)).toBe("Eliminated");
+  await expect.poll(() => banner(extra.page)).toBeUndefined();
   await guest.context.close();
-  await expect.poll(async () => (await inspect(host.page)).match.players[1].out, { timeout: 4000 }).toBe(true);
-  expect((await inspect(host.page)).match.phase).toBe("playing");
+  await expect(host.page.getByRole("status")).toHaveText("Blue wins!", { timeout: 4000 });
+  await expect(extra.page.getByRole("status")).toHaveText("You win!");
   await host.page.getByRole("button", { name: "Restart (R)" }).click();
   for (const [peer, slot] of [[host, 0], [extra, 1]]) {
     await expect.poll(async () => (await inspect(peer.page)).slot).toBe(slot);
@@ -282,7 +293,7 @@ test("charged dashes produce a natural shared win at 200ms latency", async ({ br
     }).toBe(true);
   }
   await expect(guest.page.getByRole("status")).toHaveText("You win!");
-  await expect(host.page.getByRole("status")).toHaveText("Opponent wins!");
+  await expect(host.page.getByRole("status")).toHaveText("Green wins!");
   await sameWorld(host, guest);
   await identicalSnapshot(host, guest);
 });

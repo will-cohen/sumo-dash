@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress. Decisions recorded 2026-12-08. Steps 1–4 done; the N-ball render part of step 5 landed early with step 4.
+In progress. Decisions recorded 2026-12-08. Steps 1–5 done (step 5 render landed early with step 4).
 
 ## Model
 

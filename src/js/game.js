@@ -10,6 +10,7 @@ import { Match, STEP_MS } from "./match.js";
 import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
 const COLORS = ["#e94560", "#16c784", "#3b82f6", "#f59e0b", "#a855f7"];
+const NAMES = ["Red", "Green", "Blue", "Orange", "Purple"];
 
 export default class GameController extends Controller {
   async connect() {
@@ -279,8 +280,9 @@ export default class GameController extends Controller {
     if (this.net && this.net.state !== "ready") return this.net.statusText;
     if (this.match.phase === "gameOver") {
       if (this.match.winner === null) return "Draw!";
-      return this.match.winner === this.me ? "You win!" : "Opponent wins!";
+      return this.match.winner === this.me ? "You win!" : `${NAMES[this.match.winner]} wins!`;
     }
+    if (this.match.players[this.me].out) return "Eliminated";
     if (this.match.countdown > 0) return String(Math.ceil(this.match.countdown / 60));
     if (this.match.countdown > -40) return "Play";
   }
@@ -336,7 +338,7 @@ export default class GameController extends Controller {
       });
     }
     const player = this.match.players[this.me];
-    const you = this.net && this.net.slot() >= 0 ? `You: ${this.me ? "green" : "red"} | ` : "";
+    const you = this.net && this.net.slot() >= 0 ? `You: ${NAMES[this.me].toLowerCase()} | ` : "";
     this.renderer.drawHUD(`${you}FPS: ${this.renderer.frame()} | Cooldown: ${player.cooldown} | Charge: ${Math.round(player.charge / params.maxCharge * 100)}%`);
     if (this.perf) this.renderer.drawHUD(this.perf.text || "perf: measuring…", 50);
     const banner = this.bannerText();
