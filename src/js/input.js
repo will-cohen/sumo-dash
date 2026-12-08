@@ -6,7 +6,7 @@ export class InputHandler {
     this.mouseX = 0;
     this.mouseY = 0;
     this.mouseDown = false;
-    this.resetRequested = false;
+    this.pressed = new Set();
     this.centerX = canvas.width / 2;
     this.centerY = canvas.height / 2;
     this.events = new AbortController();
@@ -39,8 +39,8 @@ export class InputHandler {
     }, options);
 
     document.addEventListener("keydown", (e) => {
-      if (e.code === "KeyR" && !e.repeat && !e.target.closest("input, textarea, select, [contenteditable]")) {
-        this.resetRequested = true;
+      if (["KeyR", "KeyM"].includes(e.code) && !e.repeat && !e.target.closest("input, textarea, select, [contenteditable]")) {
+        this.pressed.add(e.code);
       }
     }, options);
   }
@@ -65,15 +65,14 @@ export class InputHandler {
     return this.mouseDown;
   }
 
-  consumeReset() {
-    const r = this.resetRequested;
-    this.resetRequested = false;
-    return r;
+  // True once per key press
+  consume(code) {
+    return this.pressed.delete(code);
   }
 
   reset() {
     this.mouseDown = false;
-    this.resetRequested = false;
+    this.pressed.clear();
   }
 
   destroy() {

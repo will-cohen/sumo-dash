@@ -19,11 +19,12 @@
       </aside>
     </div>
     <p class="text-sm text-blue-400 text-center">
-      Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart.
+      Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart. M to mute.
     </p>
     <p id="connectionStatus" role="status" aria-live="polite" class="text-sm text-center">Loading…</p>
     <div class="flex gap-2">
       <button id="restart" class="btn btn-sm btn-outline btn-info" data-action="game#restart" disabled>Restart (R)</button>
+      <button id="sound" class="btn btn-sm btn-outline btn-info" data-action="game#toggleSound">Sound: on (M)</button>
       <a id="newRoom" href="/game/" class="hidden btn btn-sm btn-info">New room</a>
     </div>
     <div id="invite" class="hidden join">

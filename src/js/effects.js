@@ -1,5 +1,7 @@
 // Render-side effects: detects dash, collision and win events from match state and plays particles.
 // Never touches physics or the network, so both peers show the same thing.
+import { params } from "./tuning.js";
+
 const MAX = 256;
 const TRAIL_SPEED = 150; // px/s
 const FRAME_MS = 1000 / 60;
@@ -18,6 +20,7 @@ export class Effects {
     this.life.fill(0);
     this.touching = true; // balls never start touching; avoids a spark on round reset
     this.cooldowns = [0, 0];
+    this.charges = [0, 0];
     this.phase = null;
   }
 
@@ -64,9 +67,10 @@ export class Effects {
       if (player.cooldown > this.cooldowns[slot] && player.hit) {
         const back = { x: -player.hit.dir.x, y: -player.hit.dir.y };
         this.spawn(ball.x, ball.y, 12, 3, 3, 22, 3, back, 0.5);
-        this.emit("dash", { slot });
+        this.emit("dash", { slot, power: Math.min(this.charges[slot] / params.maxCharge, 1) });
       }
       this.cooldowns[slot] = player.cooldown;
+      this.charges[slot] = player.charge;
       if (Math.hypot(ball.vx, ball.vy) > TRAIL_SPEED) this.spawn(ball.x, ball.y, 1, slot, 0.3, 24, ball.radius * 0.6);
     });
 

@@ -5,6 +5,7 @@ import { InputHandler } from "./input.js";
 import { params, mountTuningPanel } from "./tuning.js";
 import { Perf } from "./perf.js";
 import { Effects } from "./effects.js";
+import { Sound } from "./audio.js";
 import { Match, STEP_MS } from "./match.js";
 import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl, validSnapshot } from "./network.js";
 
@@ -22,6 +23,10 @@ export default class GameController extends Controller {
     this.renderer = new CanvasRenderer("gameCanvas");
     this.input = new InputHandler(this.canvas);
     this.effects = new Effects([...COLORS, "#ffd166", "#ffffff"]);
+    this.sound = new Sound();
+    this.effects.on((event, detail) => this.sound.play(event, detail));
+    document.addEventListener("pointerdown", () => this.sound.unlock(), { signal: this.events.signal });
+    this.renderSound();
     this.me = 0;
     this.gameState = "loading";
     this.perf = new URL(location.href).searchParams.has("perf") ? new Perf() : null;
@@ -169,6 +174,17 @@ export default class GameController extends Controller {
       : { kind: "input", control: this.localControl, commands: [...this.pending] }, immediate);
   }
 
+  toggleSound() {
+    this.sound.toggle();
+    this.renderSound();
+  }
+
+  renderSound() {
+    const button = this.element.querySelector("#sound");
+    button.textContent = `Sound: ${this.sound.muted ? "off" : "on"} (M)`;
+    button.setAttribute("aria-pressed", String(!this.sound.muted));
+  }
+
   restart() {
     if (this.net) this.net.restart();
     else if (this.match && !this.connectionError) this.reset(this.match.round + 1);
@@ -201,7 +217,8 @@ export default class GameController extends Controller {
     this.frameMs = now - this.lastTime;
     this.acc = Math.min(this.acc + this.frameMs, 250);
     this.lastTime = now;
-    if (this.input.consumeReset()) this.restart();
+    if (this.input.consume("KeyR")) this.restart();
+    if (this.input.consume("KeyM")) this.toggleSound();
     for (; this.acc >= STEP_MS; this.acc -= STEP_MS) this.tick();
     const t0 = performance.now();
     this.render();
