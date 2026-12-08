@@ -37,8 +37,14 @@ services:
     command: pnpm build
 
   test:
-    build: .
+    build:
+      context: .
+      target: test
+    environment:
+      - CI=1
+      - SIGNALING_URL=ws://127.0.0.1:4444
     volumes:
       - ./src:/app/src
-    command: echo "No tests yet"
-
+      - ./tests:/app/tests
+      - ./playwright.config.js:/app/playwright.config.js
+    command: pnpm test

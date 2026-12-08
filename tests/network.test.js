@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { connectionOptions, validCommand, validControl, validSnapshot } from "../src/js/network.js";
+import { PhysicsEngine } from "../src/js/physics.js";
+import { Match } from "../src/js/match.js";
+
+test("signaling configuration preserves deployment overrides and rejects mixed content", () => {
+  assert.equal(connectionOptions(new URL("http://localhost:8080/game/")).signaling, "ws://localhost:4444/");
+  assert.equal(connectionOptions(new URL("https://sumo-dash.netlify.app/game/"),
+    "wss://signaling.example.com").signaling, "wss://signaling.example.com/");
+  const options = connectionOptions(new URL("https://example.com/game/?signaling=wss://peer.example.com&lag=200"));
+  assert.deepEqual(options, { signaling: "wss://peer.example.com/", lag: 200 });
+  assert.throws(() => connectionOptions(new URL("https://example.com/game/")), /requires a secure/);
+  assert.throws(() => connectionOptions(new URL("http://localhost/?signaling=https://example.com")), /must use/);
+  assert.throws(() => connectionOptions(new URL("http://localhost/?lag=-1")), /non-negative/);
+  assert.throws(() => connectionOptions(new URL("http://localhost/?lag=nope")), /non-negative/);
+});
+
+test("network inputs reject non-finite motion, invalid directions and malformed commands", () => {
+  assert.equal(Boolean(validControl({ aim: { x: 1, y: 0 }, charge: 30 })), true);
+  for (const aim of [null, { x: NaN, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0 }]) {
+    assert.equal(Boolean(validControl({ aim, charge: 30 })), false);
+  }
+  assert.equal(Boolean(validCommand({ seq: 1, tick: 200, aim: { x: 0, y: -1 }, charge: 60 })), true);
+  assert.equal(Boolean(validCommand({ seq: -1, tick: 200, aim: { x: 1, y: 0 }, charge: 60 })), false);
+});
+
+test("snapshots require both complete ball and player states", async () => {
+  const physics = new PhysicsEngine();
+  await physics.init();
+  try {
+    const match = new Match(physics);
+    const snapshot = match.snapshot();
+    assert.equal(Boolean(validSnapshot(snapshot)), true);
+    snapshot.balls[0].vx = Infinity;
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    snapshot.balls[0].vx = 0;
+    snapshot.players[1].strike = { dir: { x: 1, y: 0 }, t: 0, total: NaN, speed: 500 };
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    snapshot.players[1].strike = null;
+    snapshot.phase = "gameOver";
+    assert.equal(Boolean(validSnapshot(snapshot)), false);
+    snapshot.winner = 0;
+    assert.equal(Boolean(validSnapshot(snapshot)), true);
+  } finally {
+    physics.reset();
+  }
+});

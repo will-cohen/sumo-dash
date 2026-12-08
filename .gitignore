@@ -9,3 +9,5 @@ dist/
 *~
 .vscode/settings.json
 signaling-service/
+test-results/
+playwright-report/
