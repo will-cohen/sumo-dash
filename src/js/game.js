@@ -224,6 +224,7 @@ export default class GameController extends Controller {
   update() {
     const now = performance.now();
     this.perf?.frame(now);
+    this.net?.frame();
     this.frameMs = now - this.lastTime;
     this.acc = Math.min(this.acc + this.frameMs, 250);
     this.lastTime = now;

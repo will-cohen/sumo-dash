@@ -4,12 +4,14 @@ import { MAX_PLAYERS } from "./match.js";
 
 export const SYNC_MS = 100;
 export const TIMEOUT_MS = 2000;
+export const HOST_GRACE_MS = 5000; // how long peers pause for a silent host
 const CONNECT_MS = 10000;
 const PROTOCOL = 4;
 const LABELS = {
   connecting: "Connecting…",
   waiting: "Waiting for opponent…",
   ready: "Connected",
+  paused: "Reconnecting to host…",
   disconnected: "Connection lost",
   watching: "Watching",
 };
@@ -120,13 +122,12 @@ export class NetworkSync {
     this.state = "connecting";
     this.rtcPeers = [];
     this.names = new Map(); // player ID → name, kept while a seated player is away
-    this.handleAwareness = ({ added, updated, removed }) => {
+    this.handleAwareness = ({ added, updated }) => {
       for (const id of [...added, ...updated]) {
         if (id !== this.doc.clientID) this.lastSeen.set(id, performance.now());
         const { player, name } = this.peer(id) ?? {};
         if (playerId(player) && typeof name === "string") this.names.set(player, name.slice(0, 20));
       }
-      if (this.established && !this.isHost() && removed.includes(this.session()?.host)) this.hostLost();
       this.changed();
     };
     this.handleMatch = () => this.changed();
@@ -304,8 +305,14 @@ export class NetworkSync {
         ? players.every((player) => player === this.player || this.peer(this.client(player))?.session === id)
         : this.peer(host)?.session === id;
       if (players.length < 2) state = "waiting";
-      else if (this.established && !this.isHost() && this.silent(host, now)) return this.hostLost();
-      else if (this.established || (joined && this.synced)) {
+      else if (this.established && !this.isHost() && this.peer(host)?.failed) return this.hostLost();
+      else if (this.established && !this.isHost() && this.silent(host, now)) {
+        // Absorb short host drops: freeze play, and give up only after the grace period.
+        this.pausedAt ??= now;
+        if (now - this.pausedAt > HOST_GRACE_MS) return this.hostLost();
+        state = "paused";
+      } else if (this.established || (joined && this.synced)) {
+        this.pausedAt = undefined;
         // Unseated peers watch the host's world; they wait to be seated at the next round.
         state = this.slot() < 0 && !this.isHost() ? "watching" : "ready";
         this.established = true;
@@ -331,15 +338,18 @@ export class NetworkSync {
 
   publish(game, immediate = false) {
     this.game = game;
-    this.lastPublishedAt = performance.now();
     if (immediate) this.send();
+  }
+
+  // Called every rendered frame: a live heartbeat timer must not mask a stopped game loop.
+  frame() {
+    this.frameAt = performance.now();
   }
 
   send() {
     if (this.destroyed) return;
     this.updateStatus();
-    if (this.state === "ready" && this.lastPublishedAt !== undefined &&
-      performance.now() - this.lastPublishedAt > TIMEOUT_MS) {
+    if (this.state === "ready" && this.frameAt !== undefined && performance.now() - this.frameAt > TIMEOUT_MS) {
       this.fail("Connection lost", "disconnected");
     }
     const state = {

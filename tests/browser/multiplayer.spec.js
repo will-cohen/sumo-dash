@@ -347,6 +347,28 @@ test("waiting peers are seated at the next round and departed players are droppe
   expect(late.errors).toEqual([]);
 });
 
+test("play pauses while the host is briefly silent and resumes when it returns", async ({ browser, baseURL }) => {
+  const { host, guest } = await pair(browser, baseURL);
+  await playing(host, guest);
+  const heartbeat = (on) => host.page.evaluate(async (on) => {
+    const { app } = await import("/js/bundle.js");
+    const { net } = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    clearInterval(net.timer);
+    if (on) net.timer = setInterval(() => net.send(), 100);
+  }, on);
+  await heartbeat(false);
+  await expect(guest.page.getByRole("status")).toHaveText("Reconnecting to host…", { timeout: 4000 });
+  const { tick } = (await inspect(guest.page)).match;
+  await guest.page.waitForTimeout(500);
+  expect((await inspect(guest.page)).match.tick).toBe(tick);
+  await heartbeat(true);
+  await expect.poll(async () => (await inspect(guest.page)).state).toBe("ready");
+  await expect.poll(async () => (await inspect(guest.page)).match.tick).toBeGreaterThan(tick + 60);
+  await dash(guest, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[1]).toBe(1);
+  for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
+});
+
 test("a silent host and signaling failures produce explicit connection states", async ({ browser, baseURL }) => {
   const { host, guest } = await pair(browser, baseURL);
   await host.page.evaluate(async () => {
@@ -355,8 +377,9 @@ test("a silent host and signaling failures produce explicit connection states", 
     clearInterval(game.net.timer);
     cancelAnimationFrame(game.gameLoop);
   });
-  await expect(guest.page.getByRole("status")).toHaveText("Host left", { timeout: 4000 });
+  await expect(guest.page.getByRole("status")).toHaveText("Reconnecting to host…", { timeout: 4000 });
   await expect(guest.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
+  await expect(guest.page.getByRole("status")).toHaveText("Host left", { timeout: 8000 });
   await expect(guest.page.getByRole("link", { name: "New room" })).toBeVisible();
   const failed = await player(browser, `${baseURL}/game/?signaling=ws://127.0.0.1:1`, "Offline");
   await expect(failed.page.getByRole("status")).toHaveText("Unable to reach signaling server", { timeout: 15000 });
