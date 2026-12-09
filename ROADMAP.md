@@ -312,6 +312,32 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 
 ---
 
+## Phase 6: Connection Resilience
+
+**Goal**: A brief network drop or a page reload should not cost a player their seat, or end the room when it happens to the host.
+
+Today a seat belongs to the browser tab's network ID (Yjs client ID), which changes on every reload. Two seconds of silence counts as leaving: a guest forfeits, and losing the host ends the room.
+
+### 6.1 Stable identity & away players
+- **Stable player ID**: Each player gets an ID per room that survives a reload. Seats, queue and colours use it instead of the network ID.
+- **Away, not gone**: A silent player is marked away. Their ball is greyed out and takes no input. They reclaim their seat if they come back within a grace period; after that they are dropped at the next round.
+
+### 6.2 Host recovery
+- **Absorb blips**: When the host goes silent, play pauses briefly instead of the room ending.
+- **Hand over authority**: If the host doesn't return, a successor that every peer computes the same way takes over from its latest snapshot. An epoch number stops snapshots from a stale host from overriding the new one.
+
+### 6.3 Containment
+- **Bad input**: A malformed message from one peer removes that peer, not the whole room.
+
+**Before implementation**: Decide what an away ball does, the grace period, and whether the round continues or restarts after a host handover.
+
+**Acceptance criteria:**
+- A seated player who reloads or drops for less than the grace period gets their seat and colour back, and others see their ball greyed while they are away.
+- A host drop shorter than the pause resumes play; a longer one hands authority to a successor, and every peer agrees on the outcome.
+- No single peer's disconnect or malformed message ends the room for everyone else.
+
+---
+
 ## Deferred (Beyond Planned Phases)
 
 - ❌ Leaderboards / stats tracking
@@ -343,3 +369,4 @@ See [the phase 3 protocol and validation](./plans/phase-3.md). Cross-device perf
 - **Phase 3 (Networked)**: Two players connect, control their own balls, and share authoritative collision/round outcomes. Prediction reconciles without persistent divergence.
 - **Phase 4 (Launch)**: Game is live and playable by a stranger with no explanation. Zero blocking bugs. Performance targets sustained.
 - **Phase 5 (Group Play)**: Two to five players share authoritative matches, observers can watch in progress, and between-round lineup changes preserve the winner's seat.
+- **Phase 6 (Resilience)**: Reloads and short drops keep seats, and losing the host no longer ends the room.

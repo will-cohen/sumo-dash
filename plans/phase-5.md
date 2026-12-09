@@ -45,4 +45,4 @@ In progress. Decisions recorded 2026-12-08. Steps 1–11 done (step 5 render lan
 
 ## Out of scope
 
-Reconnect, TURN relays, choosing your own color, seats >5, local multi-ball solo mode.
+Reconnect, host recovery and contained bad input (Phase 6), TURN relays, choosing your own color, seats >5, local multi-ball solo mode.
