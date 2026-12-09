@@ -5,7 +5,7 @@ import { MAX_PLAYERS } from "./match.js";
 export const SYNC_MS = 100;
 export const TIMEOUT_MS = 2000;
 const CONNECT_MS = 10000;
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 const LABELS = {
   connecting: "Connecting…",
   waiting: "Waiting for opponent…",
@@ -15,16 +15,17 @@ const LABELS = {
 };
 
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
+const playerId = (value) => typeof value === "string" && /^[\w-]{1,64}$/.test(value);
 const list = (value, check, length = value?.length) => Array.isArray(value) && value.length === length &&
   length >= 2 && length <= MAX_PLAYERS && value.every(check);
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y);
 const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
 const validSession = (value) => value && typeof value.id === "string" && integer(value.host) &&
   Array.isArray(value.players) && value.players.length >= 1 && value.players.length <= MAX_PLAYERS &&
-  value.players.every(integer) && new Set(value.players).size === value.players.length &&
+  value.players.every(playerId) && new Set(value.players).size === value.players.length &&
   Array.isArray(value.colors) && value.colors.length === value.players.length &&
   value.colors.every((color) => integer(color) && color < MAX_PLAYERS) && new Set(value.colors).size === value.colors.length &&
-  Array.isArray(value.queue) && value.queue.every((id) => integer(id) && !value.players.includes(id)) &&
+  Array.isArray(value.queue) && value.queue.every((id) => playerId(id) && !value.players.includes(id)) &&
   new Set(value.queue).size === value.queue.length;
 
 export function validControl(value) {
@@ -105,7 +106,11 @@ export class NetworkSync {
     });
     this.awareness = this.provider.awareness;
     this.match = this.doc.getMap("match");
-    this.metadata = { protocol: PROTOCOL, name, joinedAt: Date.now() };
+    // Seats belong to a player ID that survives a reload of this tab, not to the network client.
+    const key = `sumo-dash:player:${room}`;
+    this.player = sessionStorage.getItem(key) ?? crypto.randomUUID();
+    sessionStorage.setItem(key, this.player);
+    this.metadata = { protocol: PROTOCOL, name, player: this.player, joinedAt: Date.now() };
     this.lag = lag;
     this.createdAt = performance.now();
     this.lastSeen = new Map();
@@ -142,11 +147,21 @@ export class NetworkSync {
     return validSession(session) ? session : null;
   }
 
-  candidates() {
+  // Compatible clients in join order.
+  clients() {
     return [...this.awareness.getStates()]
-      .filter(([, state]) => state.protocol === PROTOCOL && Number.isFinite(state.joinedAt))
-      .sort(([a, first], [b, second]) => first.joinedAt - second.joinedAt || a - b)
-      .map(([id]) => id);
+      .filter(([, state]) => state.protocol === PROTOCOL && playerId(state.player) && Number.isFinite(state.joinedAt))
+      .sort(([a, first], [b, second]) => first.joinedAt - second.joinedAt || a - b);
+  }
+
+  // Player IDs in join order.
+  candidates() {
+    return [...new Set(this.clients().map(([, state]) => state.player))];
+  }
+
+  // The newest client of a player: after a reload the old page's state may linger briefly.
+  client(player) {
+    return player === this.player ? this.doc.clientID : this.clients().findLast(([, state]) => state.player === player)?.[0];
   }
 
   players() {
@@ -154,19 +169,20 @@ export class NetworkSync {
   }
 
   slot() {
-    return this.players().indexOf(this.doc.clientID);
+    return this.players().indexOf(this.player);
   }
 
   roster() {
     const players = this.players();
-    return [...this.awareness.getStates()]
-      .map(([id, state]) => ({
+    return this.candidates().map((player) => {
+      const state = this.peer(this.client(player));
+      return {
         name: typeof state.name === "string" ? state.name.slice(0, 20) : "Player",
-        slot: players.indexOf(id),
-        color: this.colors()[players.indexOf(id)] ?? -1,
-        me: id === this.doc.clientID,
-      }))
-      .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
+        slot: players.indexOf(player),
+        color: this.colors()[players.indexOf(player)] ?? -1,
+        me: player === this.player,
+      };
+    }).sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
   }
 
   // Colour index per seat; players keep theirs while seated.
@@ -182,11 +198,16 @@ export class NetworkSync {
     return this.awareness.getStates().get(id);
   }
 
-  // A peer is gone once its state disappears, reports failure or falls silent.
-  gone(id, now = performance.now()) {
-    if (id === this.doc.clientID) return false;
-    const state = this.peer(id);
-    return !state || state.failed || now - (this.lastSeen.get(id) ?? 0) > TIMEOUT_MS;
+  // A client is silent once its state disappears, reports failure or stops updating.
+  silent(client, now = performance.now()) {
+    if (client === this.doc.clientID) return false;
+    const state = this.peer(client);
+    return !state || state.failed || now - (this.lastSeen.get(client) ?? 0) > TIMEOUT_MS;
+  }
+
+  // A player is gone when none of their clients is live.
+  gone(player, now = performance.now()) {
+    return this.silent(this.client(player) ?? -1, now);
   }
 
   // Host only: seated guests' slots whose peers have left.
@@ -198,10 +219,10 @@ export class NetworkSync {
 
   // Host only: the seated guests whose payload belongs to the current session and round.
   guests() {
-    const { id: session, host } = this.session() ?? {};
-    return this.players().flatMap((id, slot) => {
-      const state = this.peer(id);
-      return id !== host && state?.session === session && state.round === this.round() ? [{ slot, state }] : [];
+    const session = this.session()?.id;
+    return this.players().flatMap((player, slot) => {
+      const state = this.peer(this.client(player));
+      return player !== this.player && state?.session === session && state.round === this.round() ? [{ slot, state }] : [];
     });
   }
 
@@ -248,14 +269,14 @@ export class NetworkSync {
       return this.fail("Invalid room state received");
     }
     if ([...this.awareness.getStates()].some(([id, state]) => id !== this.doc.clientID &&
-      (!session || session.players.includes(id)) && state.protocol !== PROTOCOL)) {
+      (!session || session.players.includes(state.player)) && state.protocol !== PROTOCOL)) {
       return this.fail("Incompatible game version; reload both players");
     }
     if (!session && this.synced && !this.failure) {
       const players = this.candidates().slice(0, 2);
-      if (players.length === 2 && players[0] === this.doc.clientID) {
+      if (players.length === 2 && players[0] === this.player) {
         this.doc.transact(() => {
-          this.match.set("session", { id: crypto.randomUUID(), host: players[0], players, colors: [0, 1], queue: [] });
+          this.match.set("session", { id: crypto.randomUUID(), host: this.doc.clientID, players, colors: [0, 1], queue: [] });
           this.match.set("round", 0);
         });
       }
@@ -277,10 +298,10 @@ export class NetworkSync {
       const { id, host, players } = this.session();
       // The host starts once every seated peer has joined the session; guests once the host has.
       const joined = this.isHost()
-        ? players.every((player) => player === host || this.peer(player)?.session === id)
+        ? players.every((player) => player === this.player || this.peer(this.client(player))?.session === id)
         : this.peer(host)?.session === id;
       if (players.length < 2) state = "waiting";
-      else if (this.established && !this.isHost() && this.gone(host, now)) return this.hostLost();
+      else if (this.established && !this.isHost() && this.silent(host, now)) return this.hostLost();
       else if (this.established || (joined && this.synced)) {
         // Unseated peers watch the host's world; they wait to be seated at the next round.
         state = this.slot() < 0 && !this.isHost() ? "watching" : "ready";

@@ -21,10 +21,14 @@ export async function player(browser, url, name) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
+  await join(page, name);
+  return { page, context, errors };
+}
+
+export async function join(page, name) {
   await page.getByPlaceholder("Your name").fill(name);
   await page.getByRole("button", { name: "Join game" }).click();
   await expect(page.getByRole("textbox", { name: "Invite link" })).toBeVisible();
-  return { page, context, errors };
 }
 
 export async function inspect(page) {

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { closeContexts, player, inspect, pair, group, playing, dash } from "./helpers.js";
+import { closeContexts, player, join, inspect, pair, group, playing, dash } from "./helpers.js";
 
 test.afterEach(closeContexts);
 
@@ -186,6 +186,32 @@ test("the winner keeps their seat and colour while watchers rotate in over conse
   for (const peer of everyone) expect(peer.errors).toEqual([]);
 });
 
+test("a player who reloads between rounds keeps their seat and colour", async ({ browser, baseURL }) => {
+  const { peers } = await group(browser, baseURL, 3);
+  const [host, guest, third] = peers;
+  await playing(...peers);
+  for (const slot of [0, 1]) await ringOut(host.page, slot);
+  await expect(third.page.getByRole("status")).toHaveText("You win!");
+  const { round } = (await inspect(host.page)).match;
+  await guest.page.reload();
+  await join(guest.page, "Green");
+  await expect.poll(async () => (await inspect(guest.page)).state, { timeout: 15000 }).toBe("ready");
+  expect((await inspect(guest.page)).slot).toBe(1);
+  await third.page.getByRole("button", { name: "Restart (R)" }).click();
+  for (const [slot, { page }] of peers.entries()) {
+    await expect.poll(async () => (await inspect(page)).match.round).toBe(round + 1);
+    expect((await inspect(page)).slot).toBe(slot);
+    expect(await page.evaluate(async () => {
+      const { app } = await import("/js/bundle.js");
+      return app.getControllerForElementAndIdentifier(document.getElementById("app"), "game").colors;
+    })).toEqual([0, 1, 2]);
+  }
+  await playing(...peers);
+  await dash(guest, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[1]).toBe(1);
+  for (const peer of peers) expect(peer.errors).toEqual([]);
+});
+
 test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
@@ -290,7 +316,7 @@ test("live heartbeats cannot mask a stopped game loop", async ({ browser, baseUR
   const interval = await guest.page.evaluate(async () => {
     const { app } = await import("/js/bundle.js");
     const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
-    const id = game.net.session().players[0];
+    const id = game.net.session().host;
     return new Promise((resolve, reject) => {
       const times = [];
       let heartbeat;

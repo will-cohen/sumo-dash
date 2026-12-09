@@ -139,6 +139,8 @@ export default class GameController extends Controller {
           snapshot.players.length !== session.players.length)) return this.net.fail("Invalid game state received");
         if (kind && snapshot.round === this.match.round && snapshot.tick > (this.lastSnapshot?.tick ?? -1)) {
           this.pending = this.pending.filter((command) => command.seq > snapshot.acks[this.me]);
+          // After a reload, continue numbering from what the host has already acknowledged.
+          if (this.me >= 0) this.sequence = Math.max(this.sequence, snapshot.acks[this.me]);
           this.match.reconcile(snapshot, this.me, this.pending);
           this.lastSnapshot = snapshot;
           if (this.me >= 0) this.match.setControl(this.me, this.localControl);
