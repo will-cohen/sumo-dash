@@ -518,20 +518,54 @@ test("invite controls fit a narrow window and aiming uses canvas coordinates", a
   }
 });
 
-for (const kind of ["player input", "room state"]) {
-  test(`malformed ${kind} fails explicitly without crashing the physics engine`, async ({ browser, baseURL }) => {
-    const { host, guest } = await pair(browser, baseURL);
-    await guest.page.evaluate(async (kind) => {
-      const { app } = await import("/js/bundle.js");
-      const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
-      if (kind === "room state") game.net.match.set("session", { id: "broken", players: [] });
-      else game.net.publish({ kind: "input", control: { aim: { x: 100, y: 0 }, charge: 1 }, commands: [] }, true);
-    }, kind);
-    await expect(host.page.getByRole("status")).toHaveText(`Invalid ${kind} received`);
-    await expect(host.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
-    expect(host.errors).toEqual([]);
+test("malformed room state fails explicitly without crashing the physics engine", async ({ browser, baseURL }) => {
+  const { host, guest } = await pair(browser, baseURL);
+  await guest.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    game.net.match.set("session", { id: "broken", players: [] });
   });
-}
+  await expect(host.page.getByRole("status")).toHaveText("Invalid room state received");
+  await expect(host.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
+  expect(host.errors).toEqual([]);
+});
+
+test("malformed player input sidelines only that guest until the next round", async ({ browser, baseURL }) => {
+  const { host, guest } = await pair(browser, baseURL);
+  await playing(host, guest);
+  await guest.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    game.net.publish({ kind: "input", control: { aim: { x: 100, y: 0 }, charge: 1 }, commands: [] }, true);
+  });
+  for (const { page } of [host, guest]) {
+    await expect.poll(async () => (await inspect(page)).match.players[1].away).toBe(true);
+  }
+  await dash(guest, { x: 0, y: 0 });
+  await host.page.waitForTimeout(500);
+  expect(await inspect(host.page)).toMatchObject({ state: "ready", match: { acks: [0, 0] } });
+  const { round } = (await inspect(host.page)).match;
+  await ringOut(host.page, 1);
+  await expect(host.page.getByRole("status")).toHaveText("You win!");
+  await guest.page.getByRole("button", { name: "Restart (R)" }).click();
+  await expect.poll(async () => (await inspect(host.page)).match.round).toBe(round + 1);
+  expect((await inspect(host.page)).match.players[1].away).toBe(false);
+  for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
+});
+
+test("a malformed game state fails only the peer that receives it", async ({ browser, baseURL }) => {
+  const { host, guest } = await pair(browser, baseURL);
+  await playing(host, guest);
+  await host.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    game.net.publish({ kind: "snapshot", epoch: game.epoch, snapshot: { ...game.match.snapshot(), tick: -1 } }, true);
+  });
+  await expect(guest.page.getByRole("status")).toHaveText("Invalid game state received");
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].away, { timeout: 4000 }).toBe(true);
+  expect((await inspect(host.page)).state).toBe("ready");
+  for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
+});
 
 test("controller teardown releases timers, delayed sends, input listeners and the physics world", async ({ browser, baseURL }) => {
   const { host, guest } = await pair(browser, baseURL, 200);

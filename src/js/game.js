@@ -127,11 +127,15 @@ export default class GameController extends Controller {
       if (this.host) {
         for (const { slot: guest, state: { game } } of this.net.guests()) {
           // A demoted host may still be sending its last snapshot until it sees the handover.
-          if (!game || game.kind === "snapshot") continue;
+          if (!game || game.kind === "snapshot" || this.rejected.has(guest)) continue;
           const { kind, control, commands } = game;
+          // Bad input sidelines only its sender: away, with input ignored until the next round.
           if (kind !== "input" || !validControl(control) || !Array.isArray(commands) ||
             commands.length > 32 || !commands.every(validCommand)) {
-            return this.net.fail("Invalid player input received");
+            console.warn("[game] invalid input; marking player away", { slot: guest, round: this.match.round });
+            this.rejected.add(guest);
+            this.remoteInputs.delete(guest);
+            continue;
           }
           this.remoteInputs.set(guest, game);
         }
@@ -223,6 +227,7 @@ export default class GameController extends Controller {
     this.sequence = 0;
     this.pending = [];
     this.remoteInputs = new Map();
+    this.rejected = new Set();
     this.lastSnapshot = null;
     this.localControl = { aim: { ...(this.match.players[this.me]?.aim ?? { x: 1, y: 0 }) }, charge: 0 };
     this.input.reset();
@@ -282,7 +287,7 @@ export default class GameController extends Controller {
     if (this.host) {
       const departed = this.net?.departed() ?? [];
       this.match.players.forEach((_, slot) => {
-        away = this.match.setAway(slot, departed.includes(slot)) || away;
+        away = this.match.setAway(slot, departed.includes(slot) || this.rejected.has(slot)) || away;
       });
       for (const [slot, { control, commands }] of this.remoteInputs) {
         if (this.match.players[slot].away) continue;
