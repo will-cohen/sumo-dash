@@ -320,19 +320,19 @@ Today a seat belongs to the browser tab's network ID (Yjs client ID), which chan
 
 ### 6.1 Stable identity & away players
 - **Stable player ID**: Each player gets an ID per room that survives a reload. Seats, queue and colours use it instead of the network ID.
-- **Away, not gone**: A silent player is marked away. Their ball is greyed out and takes no input. They reclaim their seat if they come back within a grace period; after that they are dropped at the next round.
+- **Away, not gone**: A silent player is marked away. Their ball is greyed out, takes no input, and stays solid, so others can still push it out. They reclaim their seat if they return before the next round starts; otherwise they are dropped then.
 
 ### 6.2 Host recovery
-- **Absorb blips**: When the host goes silent, play pauses briefly instead of the room ending.
-- **Hand over authority**: If the host doesn't return, a successor that every peer computes the same way takes over from its latest snapshot. An epoch number stops snapshots from a stale host from overriding the new one.
+- **Absorb blips**: When the host goes silent, play pauses for up to 5 seconds instead of the room ending.
+- **Hand over authority**: If the host doesn't return, a successor that every peer computes the same way continues the round from its latest snapshot. An epoch number stops snapshots from a stale host from overriding the new one.
 
 ### 6.3 Containment
 - **Bad input**: A malformed message from one peer removes that peer, not the whole room.
 
-**Before implementation**: Decide what an away ball does, the grace period, and whether the round continues or restarts after a host handover.
+Decisions (2026-12-09): away balls stay solid; seats are held until the next round starts; host loss pauses 5s, then the successor continues the round. See [the phase 6 plan](./plans/phase-6.md).
 
 **Acceptance criteria:**
-- A seated player who reloads or drops for less than the grace period gets their seat and colour back, and others see their ball greyed while they are away.
+- A seated player who reloads or drops and returns before the next round gets their seat and colour back, and others see their ball greyed while they are away.
 - A host drop shorter than the pause resumes play; a longer one hands authority to a successor, and every peer agrees on the outcome.
 - No single peer's disconnect or malformed message ends the room for everyone else.
 
