@@ -212,7 +212,57 @@ test("a player who reloads between rounds keeps their seat and colour", async ({
   for (const peer of peers) expect(peer.errors).toEqual([]);
 });
 
-test("an incompatible waiting peer is never seated or able to restart, and a departed guest forfeits", async ({ browser, baseURL }) => {
+test("a player who drops mid-round shows as away, stays solid and reclaims their seat until the next round", async ({ browser, baseURL }) => {
+  test.setTimeout(90000);
+  const { peers } = await group(browser, baseURL, 3);
+  const [host, guest, third] = peers;
+  const freeze = () => guest.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    const game = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+    clearInterval(game.net.timer);
+    cancelAnimationFrame(game.gameLoop);
+  });
+  const away = async (value) => {
+    for (const { page } of [host, third]) {
+      await expect.poll(async () => (await inspect(page)).match.players[1].away, { timeout: 4000 }).toBe(value);
+    }
+  };
+  await playing(...peers);
+  await dash(guest, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[1]).toBe(1);
+  await freeze();
+  await away(true);
+  await expect(third.page.locator("#roster")).toContainText("away");
+  expect((await inspect(host.page)).match.phase).toBe("playing");
+  expect(await host.page.evaluate(async () => {
+    const { app } = await import("/js/bundle.js");
+    return app.getControllerForElementAndIdentifier(document.getElementById("app"), "game")
+      .physics.bodies[1].rigidBody.isEnabled();
+  })).toBe(true);
+
+  await guest.page.reload();
+  await join(guest.page, "Green");
+  await expect.poll(async () => (await inspect(guest.page)).state, { timeout: 15000 }).toBe("ready");
+  expect((await inspect(guest.page)).slot).toBe(1);
+  await away(false);
+  await dash(guest, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[1]).toBe(2);
+
+  await freeze();
+  await away(true);
+  const { round } = (await inspect(host.page)).match;
+  for (const slot of [1, 0]) await ringOut(host.page, slot);
+  await expect(third.page.getByRole("status")).toHaveText("You win!");
+  await third.page.getByRole("button", { name: "Restart (R)" }).click();
+  for (const [slot, { page }] of [[0, host], [1, third]]) {
+    await expect.poll(async () => (await inspect(page)).match.round).toBe(round + 1);
+    expect((await inspect(page)).slot).toBe(slot);
+    expect((await inspect(page)).match.players).toHaveLength(2);
+  }
+  for (const peer of [host, third]) expect(peer.errors).toEqual([]);
+});
+
+test("an incompatible waiting peer is never seated or able to restart, and a departed guest goes away", async ({ browser, baseURL }) => {
   const { host, guest, invite } = await pair(browser, baseURL);
   const extra = await player(browser, invite, "Extra");
   await expect(extra.page.getByRole("status")).toHaveText("Watching");
@@ -238,10 +288,11 @@ test("an incompatible waiting peer is never seated or able to restart, and a dep
   await expect.poll(async () => (await inspect(host.page)).match.round).toBe(round + 1);
   expect((await inspect(host.page)).match.players).toHaveLength(2);
   await guest.context.close();
-  await expect(host.page.getByRole("status")).toHaveText("You win!", { timeout: 4000 });
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].away, { timeout: 4000 }).toBe(true);
+  await expect(host.page.locator("#roster")).toContainText("away");
   const state = await inspect(host.page);
   expect(state.state).toBe("ready");
-  expect(state.match.players[1].out).toBe(true);
+  expect(state.match.players[1].out).toBe(false);
   expect((await inspect(extra.page)).slot).toBe(-1);
   expect(host.errors).toEqual([]);
 });
@@ -273,7 +324,9 @@ test("waiting peers are seated at the next round and departed players are droppe
   await expect.poll(() => banner(host.page)).toBe("Eliminated");
   await expect.poll(() => banner(extra.page)).toBeUndefined();
   await guest.context.close();
-  await expect(host.page.getByRole("status")).toHaveText("Blue wins!", { timeout: 4000 });
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].away, { timeout: 4000 }).toBe(true);
+  await ringOut(host.page, 1);
+  await expect(host.page.getByRole("status")).toHaveText("Blue wins!");
   await expect(extra.page.getByRole("status")).toHaveText("You win!");
   await host.page.getByRole("button", { name: "Restart (R)" }).click();
   for (const [peer, slot] of [[host, 0], [extra, 1]]) {
@@ -281,7 +334,7 @@ test("waiting peers are seated at the next round and departed players are droppe
     await expect.poll(async () => (await inspect(peer.page)).match.players.length).toBe(2);
   }
   await extra.context.close();
-  await expect.poll(async () => (await inspect(host.page)).match.players[1].out, { timeout: 4000 }).toBe(true);
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].away, { timeout: 4000 }).toBe(true);
   await host.page.getByRole("button", { name: "Restart (R)" }).click();
   await expect(host.page.getByRole("status")).toHaveText("Waiting for opponent…");
   const late = await player(browser, invite, "Late");
@@ -427,7 +480,7 @@ test("controller teardown releases timers, delayed sends, input listeners and th
     };
   });
   expect(cleanup).toEqual({ active: false, destroyed: true, delays: 0, aborted: true, world: null });
-  await expect(host.page.getByRole("status")).toHaveText("You win!", { timeout: 4000 });
+  await expect.poll(async () => (await inspect(host.page)).match.players[1].away, { timeout: 4000 }).toBe(true);
   expect(guest.errors).toEqual([]);
 });
 

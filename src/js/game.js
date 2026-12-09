@@ -11,6 +11,7 @@ import { NetworkSync, connectionOptions, ensureRoom, validCommand, validControl,
 
 const COLORS = ["#e94560", "#16c784", "#3b82f6", "#f59e0b", "#a855f7"];
 const NAMES = ["Red", "Green", "Blue", "Orange", "Purple"];
+const AWAY = "#64748b";
 
 export default class GameController extends Controller {
   async connect() {
@@ -157,18 +158,18 @@ export default class GameController extends Controller {
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     this.element.querySelector("#roster ul").replaceChildren(
-      ...roster.map(({ name, slot, color, me }) => {
+      ...roster.map(({ name, slot, color, me, away }) => {
         const li = document.createElement("li");
         li.className = "flex items-center gap-2";
         const dot = document.createElement("span");
         dot.className = "w-3 h-3 rounded-full shrink-0";
-        dot.style.background = COLORS[color] ?? "#64748b";
+        dot.style.background = away ? AWAY : COLORS[color] ?? AWAY;
         const label = document.createElement("span");
         label.className = "truncate";
         label.textContent = name;
         const tag = document.createElement("span");
         tag.className = "ml-auto text-xs text-slate-400 shrink-0";
-        tag.textContent = [me && "you", slot < 0 && "watching"].filter(Boolean).join(", ");
+        tag.textContent = [me && "you", away && "away", slot < 0 && "watching"].filter(Boolean).join(", ");
         li.append(dot, label, tag);
         return li;
       }),
@@ -260,20 +261,24 @@ export default class GameController extends Controller {
     const phase = this.match.phase;
     const acks = String(this.match.acks);
     const command = this.me >= 0 && this.captureInput();
-    let forfeit = false;
+    let away = false;
     if (this.host) {
+      const departed = this.net?.departed() ?? [];
+      this.match.players.forEach((_, slot) => {
+        away = this.match.setAway(slot, departed.includes(slot)) || away;
+      });
       for (const [slot, { control, commands }] of this.remoteInputs) {
+        if (this.match.players[slot].away) continue;
         this.match.setControl(slot, control);
         for (const dash of commands) this.match.dash(slot, dash);
       }
-      for (const slot of this.net?.departed() ?? []) forfeit = this.match.forfeit(slot) || forfeit;
     }
     let t0 = performance.now();
     this.match.step(this.host);
     this.perf?.add("physics", t0);
     this.gameState = this.match.phase;
     t0 = performance.now();
-    this.publish(command || forfeit || phase !== this.match.phase || acks !== String(this.match.acks));
+    this.publish(command || away || phase !== this.match.phase || acks !== String(this.match.acks));
     this.perf?.add("net", t0);
     if (phase !== this.match.phase) this.renderStatus();
   }
@@ -337,7 +342,8 @@ export default class GameController extends Controller {
     this.renderer.drawArena(this.physics.getArenaRadius());
     this.effects.draw(this.renderer.ctx, this.renderer.centerX, this.renderer.centerY);
     balls.forEach((ball, slot) => {
-      if (!this.match.players[slot].out) this.renderer.drawBall(ball.x, ball.y, ball.radius, COLORS[this.colors[slot]], slot === this.me);
+      const { out, away } = this.match.players[slot];
+      if (!out) this.renderer.drawBall(ball.x, ball.y, ball.radius, away ? AWAY : COLORS[this.colors[slot]], slot === this.me);
     });
     const player = this.match.players[this.me];
     if (this.gameState === "playing") {
@@ -346,7 +352,8 @@ export default class GameController extends Controller {
         this.renderer.drawReticle(mouse.x, mouse.y);
       }
       balls.forEach((ball, slot) => {
-        if ((this.net || slot === this.me) && !this.match.players[slot].out) this.drawCue(slot, ball);
+        const { out, away } = this.match.players[slot];
+        if ((this.net || slot === this.me) && !out && !away) this.drawCue(slot, ball);
       });
     }
     const you = !this.net ? "" : player ? `You: ${NAMES[this.colors[this.me]].toLowerCase()} | ` : "Watching | ";

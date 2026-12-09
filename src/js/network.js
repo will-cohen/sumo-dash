@@ -45,7 +45,7 @@ export function validSnapshot(value) {
     list(value.acks, integer, count) &&
     list(value.balls, (ball) => point(ball) &&
       ["vx", "vy", "angle", "av", "radius"].every((key) => Number.isFinite(ball[key])) && ball.radius === 15, count) &&
-    list(value.players, (player) => validControl(player) && typeof player.out === "boolean" &&
+    list(value.players, (player) => validControl(player) && typeof player.out === "boolean" && typeof player.away === "boolean" &&
       integer(player.cooldown) && player.cooldown <= 120 &&
       Number.isFinite(player.cueAlpha) && player.cueAlpha >= 0 && player.cueAlpha <= 1 &&
       (player.hit === null || (point(player.hit) && direction(player.hit.dir))) &&
@@ -119,9 +119,12 @@ export class NetworkSync {
     this.heartbeat = 0;
     this.state = "connecting";
     this.rtcPeers = [];
+    this.names = new Map(); // player ID → name, kept while a seated player is away
     this.handleAwareness = ({ added, updated, removed }) => {
       for (const id of [...added, ...updated]) {
         if (id !== this.doc.clientID) this.lastSeen.set(id, performance.now());
+        const { player, name } = this.peer(id) ?? {};
+        if (playerId(player) && typeof name === "string") this.names.set(player, name.slice(0, 20));
       }
       if (this.established && !this.isHost() && removed.includes(this.session()?.host)) this.hostLost();
       this.changed();
@@ -172,17 +175,17 @@ export class NetworkSync {
     return this.players().indexOf(this.player);
   }
 
+  // Seated players (including away ones), then connected watchers.
   roster() {
     const players = this.players();
-    return this.candidates().map((player) => {
-      const state = this.peer(this.client(player));
-      return {
-        name: typeof state.name === "string" ? state.name.slice(0, 20) : "Player",
-        slot: players.indexOf(player),
-        color: this.colors()[players.indexOf(player)] ?? -1,
-        me: player === this.player,
-      };
-    }).sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
+    return [...new Set([...players, ...this.candidates()])].map((player) => ({
+      name: player === this.player ? this.metadata.name.slice(0, 20) : this.names.get(player) ?? "Player",
+      slot: players.indexOf(player),
+      color: this.colors()[players.indexOf(player)] ?? -1,
+      me: player === this.player,
+      away: this.gone(player),
+    })).filter(({ slot, away }) => slot >= 0 || !away)
+      .sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
   }
 
   // Colour index per seat; players keep theirs while seated.
@@ -210,7 +213,7 @@ export class NetworkSync {
     return this.silent(this.client(player) ?? -1, now);
   }
 
-  // Host only: seated guests' slots whose peers have left.
+  // Host only: seated players' slots whose peers are silent or gone.
   departed() {
     const now = performance.now();
     return this.established ? this.players().flatMap((id, slot) =>

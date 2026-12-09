@@ -176,14 +176,20 @@ test("five-ball snapshots restore count and eliminations", async () => {
   assert.equal(guest.physics.bodies[3].rigidBody.isEnabled(), true);
 });
 
-test("departed players forfeit without reviving or ending a finished round", async () => {
+test("away players keep a solid ball that takes no input and can still be rung out", async () => {
   const match = await createGroup(3);
-  assert.equal(match.forfeit(1), true);
-  assert.equal(match.phase, "countdown");
-  assert.equal(match.forfeit(1), false);
-  assert.equal(match.forfeit(0), true);
-  assert.equal(match.phase, "gameOver");
-  assert.equal(match.winner, 2);
-  assert.equal(match.forfeit(2), false);
-  assert.equal(match.winner, 2);
+  play(match);
+  assert.equal(match.setAway(1, true), true);
+  assert.equal(match.setAway(1, true), false);
+  assert.equal(match.dash(1, { seq: 1, charge: 30, aim: { x: 1, y: 0 } }), false);
+  assert.equal(match.physics.bodies[1].rigidBody.isEnabled(), true);
+  match.physics.setBallState(1, { x: 0, y: 0, vx: 50, vy: 0 });
+  match.step();
+  assert.ok(match.physics.getBallState(1).x > 0);
+  ringOut(match, 1);
+  assert.deepEqual([match.players[1].out, match.players[1].away], [true, true]);
+  assert.equal(match.phase, "playing");
+  assert.equal(match.setAway(2, true), true);
+  assert.equal(match.setAway(2, false), true);
+  assert.equal(match.dash(2, { seq: 1, charge: 30, aim: { x: 1, y: 0 } }), true);
 });

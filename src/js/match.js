@@ -20,7 +20,7 @@ export class Match {
       const y = Math.round(SPAWN * Math.sin(angle));
       this.physics.createBall(x, y);
       const r = Math.hypot(x, y);
-      return { aim: { x: -x / r, y: -y / r }, charge: 0, cooldown: 0, strike: null, hit: null, cueAlpha: 1, out: false };
+      return { aim: { x: -x / r, y: -y / r }, charge: 0, cooldown: 0, strike: null, hit: null, cueAlpha: 1, out: false, away: false };
     });
     this.applyParams();
     this.round = round;
@@ -49,7 +49,7 @@ export class Match {
     if (seq <= this.acks[slot]) return false;
     this.acks[slot] = seq;
     const player = this.players[slot];
-    if (this.phase !== "playing" || player.out || player.cooldown || player.strike) return false;
+    if (this.phase !== "playing" || player.out || player.away || player.cooldown || player.strike) return false;
     player.charge = Math.min(charge, params.maxCharge);
     const ratio = player.charge / params.maxCharge;
     const speed = params.minDashSpeed + (params.maxDashSpeed - params.minDashSpeed) * ratio;
@@ -93,11 +93,11 @@ export class Match {
     this.settle();
   }
 
-  // A departed player's ball leaves play; returns whether anything changed.
-  forfeit(slot) {
-    if (this.phase === "gameOver" || this.players[slot].out) return false;
-    this.setOut(slot, true);
-    this.settle();
+  // An away player's ball stays solid but takes no input; returns whether anything changed.
+  setAway(slot, away) {
+    const player = this.players[slot];
+    if (player.away === away) return false;
+    player.away = away;
     return true;
   }
 
