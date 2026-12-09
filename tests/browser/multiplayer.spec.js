@@ -369,6 +369,52 @@ test("play pauses while the host is briefly silent and resumes when it returns",
   for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
 });
 
+test("when the host closes mid-round the next peer takes over and every peer agrees on the winner", async ({ browser, baseURL }) => {
+  test.setTimeout(60000);
+  const { peers } = await group(browser, baseURL, 3);
+  const [host, guest, third] = peers;
+  await playing(...peers);
+  await dash(guest, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(host.page)).match.acks[1]).toBe(1);
+  const { tick } = (await inspect(guest.page)).match;
+  await host.context.close();
+  await expect(third.page.getByRole("status")).toHaveText("Reconnecting to host…", { timeout: 4000 });
+  await expect.poll(async () => (await inspect(guest.page)).host, { timeout: 10000 }).toBe(true);
+  for (const { page } of [guest, third]) {
+    await expect.poll(async () => (await inspect(page)).state).toBe("ready");
+    await expect.poll(async () => (await inspect(page)).match.players[0].away).toBe(true);
+    expect((await inspect(page)).match.tick).toBeGreaterThan(tick);
+  }
+  expect((await inspect(guest.page)).match.acks[1]).toBe(1);
+  await dash(third, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(guest.page)).match.acks[2]).toBe(1);
+  for (const slot of [0, 1]) await ringOut(guest.page, slot);
+  await expect(third.page.getByRole("status")).toHaveText("You win!");
+  await expect(guest.page.getByRole("status")).toHaveText("Blue wins!");
+  for (const peer of [guest, third]) expect(peer.errors).toEqual([]);
+});
+
+test("a host who reloads mid-round returns as a player under the new host", async ({ browser, baseURL }) => {
+  test.setTimeout(60000);
+  const { host, guest } = await pair(browser, baseURL);
+  await playing(host, guest);
+  await dash(host, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(guest.page)).match.acks[0]).toBe(1);
+  await host.page.reload();
+  await join(host.page, "Red");
+  await expect.poll(async () => (await inspect(guest.page)).host, { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await inspect(host.page)).state, { timeout: 15000 }).toBe("ready");
+  expect(await inspect(host.page)).toMatchObject({ slot: 0, host: false });
+  await expect.poll(async () => (await inspect(guest.page)).match.players[0].away).toBe(false);
+  await dash(host, { x: 0, y: 0 });
+  await expect.poll(async () => (await inspect(guest.page)).match.acks[0]).toBe(2);
+  await ringOut(guest.page, 1);
+  await expect(host.page.getByRole("status")).toHaveText("You win!");
+  await expect(guest.page.getByRole("status")).toHaveText("Red wins!");
+  await sameWorld(guest, host);
+  for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
+});
+
 test("a silent host and signaling failures produce explicit connection states", async ({ browser, baseURL }) => {
   const { host, guest } = await pair(browser, baseURL);
   await host.page.evaluate(async () => {
@@ -379,8 +425,8 @@ test("a silent host and signaling failures produce explicit connection states", 
   });
   await expect(guest.page.getByRole("status")).toHaveText("Reconnecting to host…", { timeout: 4000 });
   await expect(guest.page.getByRole("button", { name: "Restart (R)" })).toBeDisabled();
-  await expect(guest.page.getByRole("status")).toHaveText("Host left", { timeout: 8000 });
-  await expect(guest.page.getByRole("link", { name: "New room" })).toBeVisible();
+  await expect.poll(async () => (await inspect(guest.page)).host, { timeout: 8000 }).toBe(true);
+  expect((await inspect(guest.page)).state).toBe("ready");
   const failed = await player(browser, `${baseURL}/game/?signaling=ws://127.0.0.1:1`, "Offline");
   await expect(failed.page.getByRole("status")).toHaveText("Unable to reach signaling server", { timeout: 15000 });
   expect(failed.errors).toEqual([]);
@@ -425,10 +471,11 @@ test("live heartbeats cannot mask a stopped game loop", async ({ browser, baseUR
     cancelAnimationFrame(game.gameLoop);
     return game.net.heartbeat;
   });
-  for (const [peer, text] of [[host, "Connection lost"], [guest, "Host left"]]) {
-    await expect(peer.page.getByRole("status")).toHaveText(text, { timeout: 4000 });
-    expect(peer.errors).toEqual([]);
-  }
+  // A failed host hands over at once, without the grace period.
+  await expect(host.page.getByRole("status")).toHaveText("Connection lost", { timeout: 4000 });
+  await expect(host.page.getByRole("link", { name: "New room" })).toBeVisible();
+  await expect.poll(async () => (await inspect(guest.page)).host, { timeout: 2000 }).toBe(true);
+  for (const peer of [host, guest]) expect(peer.errors).toEqual([]);
   const after = await host.page.evaluate(async () => {
     const { app } = await import("/js/bundle.js");
     return app.getControllerForElementAndIdentifier(document.getElementById("app"), "game").net.heartbeat;

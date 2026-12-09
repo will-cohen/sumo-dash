@@ -6,7 +6,7 @@ export const SYNC_MS = 100;
 export const TIMEOUT_MS = 2000;
 export const HOST_GRACE_MS = 5000; // how long peers pause for a silent host
 const CONNECT_MS = 10000;
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 const LABELS = {
   connecting: "Connecting…",
   waiting: "Waiting for opponent…",
@@ -22,7 +22,7 @@ const list = (value, check, length = value?.length) => Array.isArray(value) && v
   length >= 2 && length <= MAX_PLAYERS && value.every(check);
 const point = (value) => value && Number.isFinite(value.x) && Number.isFinite(value.y);
 const direction = (value) => point(value) && Math.abs(Math.hypot(value.x, value.y) - 1) < 0.001;
-const validSession = (value) => value && typeof value.id === "string" && integer(value.host) &&
+const validSession = (value) => value && typeof value.id === "string" && integer(value.host) && integer(value.epoch) &&
   Array.isArray(value.players) && value.players.length >= 1 && value.players.length <= MAX_PLAYERS &&
   value.players.every(playerId) && new Set(value.players).size === value.players.length &&
   Array.isArray(value.colors) && value.colors.length === value.players.length &&
@@ -261,6 +261,20 @@ export class NetworkSync {
     this.fail("Host left", "disconnected");
   }
 
+  // The longest-connected live client in this session, other than the host.
+  successor() {
+    const { id, host } = this.session();
+    return this.clients().find(([client, state]) => client !== host && !this.silent(client) && state.session === id)?.[0];
+  }
+
+  // Claims authority for the current round; the new epoch makes peers drop the old host's snapshots.
+  takeOver() {
+    const session = this.session();
+    console.log("[net] taking over as host", { epoch: session.epoch + 1, round: this.round() });
+    this.pausedAt = undefined;
+    this.match.set("session", { ...session, host: this.doc.clientID, epoch: session.epoch + 1 });
+  }
+
   round() {
     const round = this.match.get("round") ?? 0;
     return integer(round) ? round : 0;
@@ -280,7 +294,7 @@ export class NetworkSync {
       const players = this.candidates().slice(0, 2);
       if (players.length === 2 && players[0] === this.player) {
         this.doc.transact(() => {
-          this.match.set("session", { id: crypto.randomUUID(), host: this.doc.clientID, players, colors: [0, 1], queue: [] });
+          this.match.set("session", { id: crypto.randomUUID(), host: this.doc.clientID, epoch: 0, players, colors: [0, 1], queue: [] });
           this.match.set("round", 0);
         });
       }
@@ -305,11 +319,15 @@ export class NetworkSync {
         ? players.every((player) => player === this.player || this.peer(this.client(player))?.session === id)
         : this.peer(host)?.session === id;
       if (players.length < 2) state = "waiting";
-      else if (this.established && !this.isHost() && this.peer(host)?.failed) return this.hostLost();
       else if (this.established && !this.isHost() && this.silent(host, now)) {
-        // Absorb short host drops: freeze play, and give up only after the grace period.
+        // Absorb short host drops by freezing play; after the grace period (or at once if the host
+        // failed) the successor takes over, and the room ends only if no successor does.
         this.pausedAt ??= now;
-        if (now - this.pausedAt > HOST_GRACE_MS) return this.hostLost();
+        const elapsed = now - this.pausedAt;
+        if ((elapsed > HOST_GRACE_MS || this.peer(host)?.failed) && this.successor() === this.doc.clientID) {
+          return this.takeOver();
+        }
+        if (elapsed > 2 * HOST_GRACE_MS) return this.hostLost();
         state = "paused";
       } else if (this.established || (joined && this.synced)) {
         this.pausedAt = undefined;

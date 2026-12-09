@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress. Decisions recorded 2026-12-09. Steps 1–3 done.
+In progress. Decisions recorded 2026-12-09. Steps 1–4 done.
 
 ## Decisions
 

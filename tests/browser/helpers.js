@@ -38,6 +38,7 @@ export async function inspect(page) {
     return {
       state: game.net?.state,
       slot: game.net?.slot(),
+      host: game.net?.isHost(),
       match: game.match?.snapshot(),
       received: game.lastSnapshot,
       pending: game.pending,

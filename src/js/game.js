@@ -117,15 +117,17 @@ export default class GameController extends Controller {
         this.roundKey = key;
         this.me = slot;
         this.host = this.net.isHost();
+        this.epoch = session.epoch;
         console.log("[game] round", { round: this.net.round(), slot, host: this.host, players: session.players.length });
         this.reset(this.net.round(), session.players.length);
-      }
+      } else if (session.epoch !== this.epoch) this.handover(session.epoch);
     }
     this.gameState = this.live() ? this.match.phase : this.net.state;
     if (this.live() && this.roundKey) {
       if (this.host) {
         for (const { slot: guest, state: { game } } of this.net.guests()) {
-          if (!game) continue;
+          // A demoted host may still be sending its last snapshot until it sees the handover.
+          if (!game || game.kind === "snapshot") continue;
           const { kind, control, commands } = game;
           if (kind !== "input" || !validControl(control) || !Array.isArray(commands) ||
             commands.length > 32 || !commands.every(validCommand)) {
@@ -135,7 +137,8 @@ export default class GameController extends Controller {
         }
       } else {
         const remote = this.net.peer(session.host);
-        const { kind, snapshot } = remote?.session === session.id && remote.round === this.match.round && remote.game || {};
+        const { kind, snapshot } = remote?.session === session.id && remote.round === this.match.round &&
+          remote.game?.epoch === this.epoch && remote.game || {};
         if (kind && (kind !== "snapshot" || !validSnapshot(snapshot) ||
           snapshot.players.length !== session.players.length)) return this.net.fail("Invalid game state received");
         if (kind && snapshot.round === this.match.round && snapshot.tick > (this.lastSnapshot?.tick ?? -1)) {
@@ -176,11 +179,24 @@ export default class GameController extends Controller {
     );
   }
 
+  // Mid-round host change: the new host continues from its own world, acks included, and
+  // everyone else waits for the new host's first snapshot.
+  handover(epoch) {
+    this.epoch = epoch;
+    this.host = this.net.isHost();
+    console.log("[game] handover", { epoch, host: this.host, tick: this.match.tick });
+    this.lastSnapshot = null;
+    this.remoteInputs = new Map();
+    if (this.host) this.pending = [];
+    this.publish(true);
+  }
+
+  // Unseated guests send nothing, so no stale snapshot outlives a change of host.
   publish(immediate = false) {
-    if (!this.net || !this.roundKey || (!this.host && this.me < 0)) return;
+    if (!this.net || !this.roundKey) return;
     this.net.publish(this.host
-      ? { kind: "snapshot", snapshot: this.match.snapshot() }
-      : { kind: "input", control: this.localControl, commands: [...this.pending] }, immediate);
+      ? { kind: "snapshot", epoch: this.epoch, snapshot: this.match.snapshot() }
+      : this.me >= 0 ? { kind: "input", control: this.localControl, commands: [...this.pending] } : null, immediate);
   }
 
   toggleSound() {
