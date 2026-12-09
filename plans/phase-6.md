@@ -2,7 +2,9 @@
 
 ## Status
 
-In progress. Decisions recorded 2026-12-09. Steps 1–4 done.
+Steps 1–5 done; awaiting a real-network playtest. Decisions recorded 2026-12-09.
+
+Known limit: an invalid write to the shared room state (`session`, `round`) still fails every peer, because Yjs replicates it to all of them. Containing it would need the host to restore the last valid state.
 
 ## Decisions
 
