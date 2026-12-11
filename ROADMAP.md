@@ -357,7 +357,7 @@ Today input is mouse and keyboard only, the canvas is a fixed 800×600, and rest
 - **Targets**: 60 FPS and sub-50ms input feedback hold on a 2-year-old mid-range phone in a five-player match.
 - **Backgrounding**: Switching apps or locking the screen marks the player away (Phase 6), not gone.
 
-**Before implementation**: Decide the touch aiming scheme (drag back like a slingshot, or press anywhere and drag toward the target), whether portrait is supported or landscape is required, and which phone is the target.
+Decisions (2026-12-10): touch aims directly at the finger, like the mouse; portrait and landscape are both supported; performance is checked by a playtest on your own phone. See [the phase 7 plan](./plans/phase-7.md).
 
 **Acceptance criteria:**
 - A first-time phone player understands the controls in under 30 seconds and can aim, charge and dash without the page scrolling or zooming.
