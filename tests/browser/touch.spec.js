@@ -31,3 +31,14 @@ test("touch aims at the finger, holding charges, lifting dashes, and the page do
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test("touch devices show touch instructions and thumb-sized buttons without key hints", async ({ page }) => {
+  await page.goto("/game/?local");
+  await expect(page.getByText(/^Touch to aim/)).toBeVisible();
+  await expect(page.getByText(/^Mouse to aim/)).toBeHidden();
+  for (const name of ["Restart", "Sound: on"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
+});

@@ -19,18 +19,19 @@
       </aside>
     </div>
     <p class="text-sm text-blue-400 text-center">
-      Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart. M to mute.
+      <span class="touch:hidden">Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart. M to mute.</span>
+      <span class="hidden touch:inline">Touch to aim. Hold to charge, lift to dash. Push the opponent out.</span>
     </p>
     <p id="connectionStatus" role="status" aria-live="polite" class="text-sm text-center">Loading…</p>
     <div class="flex gap-2">
-      <button id="restart" class="btn btn-sm btn-outline btn-info" data-action="game#restart" disabled>Restart (R)</button>
-      <button id="sound" class="btn btn-sm btn-outline btn-info" data-action="game#toggleSound">Sound: on (M)</button>
-      <a id="newRoom" href="/game/" class="hidden btn btn-sm btn-info">New room</a>
+      <button id="restart" class="btn btn-sm touch:btn-md btn-outline btn-info" data-action="game#restart" disabled>Restart<span class="touch:hidden"> (R)</span></button>
+      <button id="sound" class="btn btn-sm touch:btn-md btn-outline btn-info" data-action="game#toggleSound">Sound: <span>on</span><span class="touch:hidden"> (M)</span></button>
+      <a id="newRoom" href="/game/" class="hidden btn btn-sm touch:btn-md btn-info">New room</a>
     </div>
     <div id="invite" class="hidden join">
       <input readonly aria-label="Invite link" data-action="click->game#copyInvite"
-        class="join-item input input-sm input-bordered w-80 text-center">
-      <button class="join-item btn btn-sm btn-info w-28" data-action="game#copyInvite">Copy link</button>
+        class="join-item input input-sm touch:input-md input-bordered w-80 text-center">
+      <button class="join-item btn btn-sm touch:btn-md btn-info w-28" data-action="game#copyInvite">Copy link</button>
     </div>
     <dialog id="nameDialog" class="modal">
       <form method="dialog" class="modal-box flex flex-col gap-4">

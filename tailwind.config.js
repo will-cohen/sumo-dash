@@ -4,7 +4,9 @@ import daisyui from "daisyui";
 export default {
   content: ["./src/**/*.{html,js}"],
   theme: {
-    extend: {},
+    extend: {
+      screens: { touch: { raw: "(pointer: coarse)" } },
+    },
   },
   plugins: [daisyui],
   daisyui: {

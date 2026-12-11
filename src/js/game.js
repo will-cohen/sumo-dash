@@ -210,7 +210,7 @@ export default class GameController extends Controller {
 
   renderSound() {
     const button = this.element.querySelector("#sound");
-    button.textContent = `Sound: ${this.sound.muted ? "off" : "on"} (M)`;
+    button.firstElementChild.textContent = this.sound.muted ? "off" : "on";
     button.setAttribute("aria-pressed", String(!this.sound.muted));
   }
 
