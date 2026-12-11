@@ -19,6 +19,15 @@ const LABELS = {
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
 // crypto.randomUUID needs a secure context; a phone on the LAN loads the game over plain http.
 export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+const ADJECTIVES = "big bold brave busy calm cool cozy fast fizzy fuzzy giant happy jolly lucky mighty noisy proud quick round silly sleepy snappy sunny tiny wild witty zany zippy".split(" ");
+const ANIMALS = "bear bison crab duck eagle fox frog goat hippo koala lion llama moose otter owl panda penguin pug puffin rhino seal shark sloth tiger walrus whale yak".split(" ");
+// Short, readable room names (e.g. "jolly-walrus-4k7q") that are easy to say aloud and type on a phone.
+// The room name is the only way in, so the suffix keeps it hard to guess (~1.2 billion names).
+export const roomName = () => {
+  const [a, b, ...rest] = crypto.getRandomValues(new Uint32Array(6));
+  const suffix = rest.map((n) => (n % 36).toString(36)).join("");
+  return `${ADJECTIVES[a % ADJECTIVES.length]}-${ANIMALS[b % ANIMALS.length]}-${suffix}`;
+};
 const playerId = (value) => typeof value === "string" && /^[\w-]{1,64}$/.test(value);
 const list = (value, check, length = value?.length) => Array.isArray(value) && value.length === length &&
   length >= 2 && length <= MAX_PLAYERS && value.every(check);
@@ -94,7 +103,7 @@ export function connectionOptions(url, configured = typeof __SIGNALING_URL__ ===
 
 export function ensureRoom() {
   const hash = new URLSearchParams(location.hash.slice(1));
-  const room = hash.get("room") ?? randomId();
+  const room = hash.get("room") ?? roomName();
   if (!/^[\w-]{1,64}$/.test(room)) throw new Error("Invalid room name");
   hash.set("room", room);
   history.replaceState(null, "", `#${hash}`);

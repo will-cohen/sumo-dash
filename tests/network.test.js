@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionOptions, randomId, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
+import { connectionOptions, randomId, roomName, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
 import { PhysicsEngine } from "../src/js/physics.js";
 import { Match } from "../src/js/match.js";
 
@@ -98,4 +98,10 @@ test("randomId works without crypto.randomUUID, as on plain-http LAN pages", (t)
   const id = randomId();
   assert.match(id, /^[0-9a-f]{32}$/);
   assert.notEqual(id, randomId());
+});
+
+test("roomName gives short adjective-animal-suffix names that pass the room check", () => {
+  const name = roomName();
+  assert.match(name, /^[a-z]+-[a-z]+-[a-z0-9]{4}$/);
+  assert.ok(name.length <= 20);
 });
