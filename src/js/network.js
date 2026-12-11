@@ -101,6 +101,16 @@ export function connectionOptions(url, configured = typeof __SIGNALING_URL__ ===
   return { signaling: signaling.href, lag };
 }
 
+// Same-Wi-Fi peers need the browser's local network permission; a page can't open the setting, so say where it is.
+export function peerFailureText(userAgent) {
+  const fix = /Android.*Chrome\//.test(userAgent)
+    ? "tap the icon left of the address bar and allow Local network access"
+    : /iPhone|iPad/.test(userAgent)
+      ? "turn on your browser in Settings > Privacy & Security > Local Network"
+      : "allow this browser to access devices on your local network";
+  return `Unable to establish a peer connection. On the same Wi-Fi, ${fix}, then reload.`;
+}
+
 export function ensureRoom() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const room = hash.get("room") ?? roomName();
@@ -352,7 +362,7 @@ export class NetworkSync {
     if (!state) {
       const signaling = this.provider.signalingConns.some((connection) => connection.connected);
       if (!signaling && now - this.createdAt > CONNECT_MS) return this.fail("Unable to reach signaling server");
-      if (this.discoveredAt && now - this.discoveredAt > CONNECT_MS) return this.fail("Unable to establish a peer connection");
+      if (this.discoveredAt && now - this.discoveredAt > CONNECT_MS) return this.fail(peerFailureText(navigator.userAgent));
       state = signaling ? "waiting" : "connecting";
     }
     if (state !== this.state) {

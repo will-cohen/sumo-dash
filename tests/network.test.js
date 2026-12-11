@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionOptions, randomId, roomName, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
+import { connectionOptions, peerFailureText, randomId, roomName, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
 import { PhysicsEngine } from "../src/js/physics.js";
 import { Match } from "../src/js/match.js";
 
@@ -104,4 +104,12 @@ test("roomName gives short adjective-animal-suffix names that pass the room chec
   const name = roomName();
   assert.match(name, /^[a-z]+-[a-z]+-[a-z0-9]{4}$/);
   assert.ok(name.length <= 20);
+});
+
+test("peer failures say where to allow local network access", () => {
+  const android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1";
+  assert.match(peerFailureText(android), /address bar and allow Local network access/);
+  assert.match(peerFailureText(iphone), /Privacy & Security > Local Network/);
+  assert.match(peerFailureText("Mozilla/5.0 (Windows NT 10.0) Firefox/133.0"), /access devices on your local network/);
 });
