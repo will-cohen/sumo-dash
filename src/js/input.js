@@ -1,4 +1,4 @@
-// Input handling for mouse and keyboard
+// Input handling for pointer (mouse, touch, pen) and keyboard
 
 export class InputHandler {
   constructor(canvas) {
@@ -16,33 +16,37 @@ export class InputHandler {
 
   setupListeners() {
     const options = { signal: this.events.signal };
-    // Mouse tracking
-    this.canvas.addEventListener("mousemove", (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const screenX = (e.clientX - rect.left) * this.canvas.width / rect.width;
-      const screenY = (e.clientY - rect.top) * this.canvas.height / rect.height;
-
-      // Convert screen coords to world coords
-      this.mouseX = screenX - this.centerX;
-      this.mouseY = screenY - this.centerY;
+    // Pointer events cover mouse, touch and pen; touch aims at the finger like the cursor
+    this.canvas.addEventListener("pointermove", (e) => {
+      if (e.isPrimary) this.aimAt(e);
     }, options);
 
-    // Left button charges the dash; release anywhere fires it
-    this.canvas.addEventListener("mousedown", (e) => {
-      if (e.button === 0) this.mouseDown = true;
+    // Pressing charges the dash; release anywhere fires it
+    this.canvas.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      this.aimAt(e);
+      this.mouseDown = true;
     }, options);
 
-    document.addEventListener("mouseup", (e) => {
-      if (e.button !== 0) return;
+    const release = (e) => {
+      if (!e.isPrimary || !this.mouseDown) return;
       this.mouseDown = false;
       this.releasedAt = e.timeStamp;
-    }, options);
+    };
+    document.addEventListener("pointerup", release, options);
+    document.addEventListener("pointercancel", release, options);
 
     document.addEventListener("keydown", (e) => {
       if (["KeyR", "KeyM"].includes(e.code) && !e.repeat && !e.target.closest("input, textarea, select, [contenteditable]")) {
         this.pressed.add(e.code);
       }
     }, options);
+  }
+
+  aimAt(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouseX = (e.clientX - rect.left) * this.canvas.width / rect.width - this.centerX;
+    this.mouseY = (e.clientY - rect.top) * this.canvas.height / rect.height - this.centerY;
   }
 
   getAimDirection(fromX = 0, fromY = 0) {

@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned. Decisions recorded 2026-12-10.
+Step 1 done. Decisions recorded 2026-12-10.
 
 ## Decisions
 
