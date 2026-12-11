@@ -17,6 +17,8 @@ const LABELS = {
 };
 
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
+// crypto.randomUUID needs a secure context; a phone on the LAN loads the game over plain http.
+export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 const playerId = (value) => typeof value === "string" && /^[\w-]{1,64}$/.test(value);
 const list = (value, check, length = value?.length) => Array.isArray(value) && value.length === length &&
   length >= 2 && length <= MAX_PLAYERS && value.every(check);
@@ -92,7 +94,7 @@ export function connectionOptions(url, configured = typeof __SIGNALING_URL__ ===
 
 export function ensureRoom() {
   const hash = new URLSearchParams(location.hash.slice(1));
-  const room = hash.get("room") ?? crypto.randomUUID();
+  const room = hash.get("room") ?? randomId();
   if (!/^[\w-]{1,64}$/.test(room)) throw new Error("Invalid room name");
   hash.set("room", room);
   history.replaceState(null, "", `#${hash}`);
@@ -110,7 +112,7 @@ export class NetworkSync {
     this.match = this.doc.getMap("match");
     // Seats belong to a player ID that survives a reload of this tab, not to the network client.
     const key = `sumo-dash:player:${room}`;
-    this.player = sessionStorage.getItem(key) ?? crypto.randomUUID();
+    this.player = sessionStorage.getItem(key) ?? randomId();
     sessionStorage.setItem(key, this.player);
     this.metadata = { protocol: PROTOCOL, name, player: this.player, joinedAt: Date.now() };
     this.lag = lag;
@@ -294,7 +296,7 @@ export class NetworkSync {
       const players = this.candidates().slice(0, 2);
       if (players.length === 2 && players[0] === this.player) {
         this.doc.transact(() => {
-          this.match.set("session", { id: crypto.randomUUID(), host: this.doc.clientID, epoch: 0, players, colors: [0, 1], queue: [] });
+          this.match.set("session", { id: randomId(), host: this.doc.clientID, epoch: 0, players, colors: [0, 1], queue: [] });
           this.match.set("round", 0);
         });
       }

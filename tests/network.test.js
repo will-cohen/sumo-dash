@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { connectionOptions, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
+import { connectionOptions, randomId, nextLineup, validCommand, validControl, validSnapshot } from "../src/js/network.js";
 import { PhysicsEngine } from "../src/js/physics.js";
 import { Match } from "../src/js/match.js";
 
@@ -90,4 +90,12 @@ test("winner stays: open seats fill first, then the longest-seated losers rotate
   assert.deepEqual(lineup([1, 3, 4], 2, [6, 7], [0, 2, 3]), { players: [1, 3, 4, 6, 7], queue: [], colors: [0, 2, 3, 1, 4] });
   // Players keep their colours however seats shift.
   assert.deepEqual(lineup([2, 3], 3, [8], [4, 1]), { players: [2, 3, 8], queue: [], colors: [4, 1, 0] });
+});
+
+test("randomId works without crypto.randomUUID, as on plain-http LAN pages", (t) => {
+  Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+  t.after(() => delete crypto.randomUUID);
+  const id = randomId();
+  assert.match(id, /^[0-9a-f]{32}$/);
+  assert.notEqual(id, randomId());
 });
