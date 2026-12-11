@@ -338,13 +338,42 @@ Decisions (2026-12-09): away balls stay solid; seats are held until the next rou
 
 ---
 
+## Phase 7: Mobile Support
+
+**Goal**: Someone on a phone browser can join a room and play on equal terms with mouse players.
+
+Today input is mouse and keyboard only, the canvas is a fixed 800×600, and restart and mute exist only as the R and M keys.
+
+### 7.1 Touch input
+- **One input path**: Pointer events replace mouse listeners, so touch, pen and mouse share one code path. The page must not scroll or zoom during play.
+- **Touch aiming**: A finger hides what it points at, so touch needs its own way to aim and charge.
+
+### 7.2 Responsive layout
+- **Fit the screen**: The arena scales to fill the viewport; world coordinates and physics are unchanged.
+- **On-screen controls**: Thumb-sized buttons for every keyboard action (restart, mute).
+- **Instructions**: Touch devices show touch instructions.
+
+### 7.3 Mobile performance
+- **Targets**: 60 FPS and sub-50ms input feedback hold on a 2-year-old mid-range phone in a five-player match.
+- **Backgrounding**: Switching apps or locking the screen marks the player away (Phase 6), not gone.
+
+**Before implementation**: Decide the touch aiming scheme (drag back like a slingshot, or press anywhere and drag toward the target), whether portrait is supported or landscape is required, and which phone is the target.
+
+**Acceptance criteria:**
+- A first-time phone player understands the controls in under 30 seconds and can aim, charge and dash without the page scrolling or zooming.
+- Phone and desktop players share a room and see the same outcomes.
+- The whole arena is visible on a phone screen, and every keyboard action is reachable by touch.
+- Performance targets are met on the target phone.
+
+---
+
 ## Deferred (Beyond Planned Phases)
 
 - ❌ Leaderboards / stats tracking
 - ❌ Accounts & authentication (peer-to-peer doesn't require it)
 - ❌ AI opponent (fun to have, expensive to implement well)
 - ❌ More than five active players
-- ❌ Mobile app (web is sufficient)
+- ❌ Native mobile app (mobile web is Phase 7)
 - ❌ Skill-based matchmaking (requires player pool; reevaluate at scale)
 - ❌ Replays (live observing is planned in Phase 5)
 
@@ -370,3 +399,4 @@ Decisions (2026-12-09): away balls stay solid; seats are held until the next rou
 - **Phase 4 (Launch)**: Game is live and playable by a stranger with no explanation. Zero blocking bugs. Performance targets sustained.
 - **Phase 5 (Group Play)**: Two to five players share authoritative matches, observers can watch in progress, and between-round lineup changes preserve the winner's seat.
 - **Phase 6 (Resilience)**: Reloads and short drops keep seats, and losing the host no longer ends the room.
+- **Phase 7 (Mobile)**: A phone player can join, learn and play a match against desktop players with no loss of control or performance.
