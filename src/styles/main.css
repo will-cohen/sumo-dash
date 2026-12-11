@@ -10,6 +10,13 @@ canvas#gameCanvas {
   -webkit-touch-callout: none;
 }
 
+/* Short landscape screens: the arena fills the height, controls sit beside it */
+@media (orientation: landscape) and (max-height: 500px) {
+  canvas#gameCanvas {
+    width: min(800px, calc((100dvh - 2rem) * 4 / 3));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     @apply !duration-0 !transition-none;

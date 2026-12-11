@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { playing } from "./helpers.js";
+import { join, playing } from "./helpers.js";
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
@@ -42,3 +42,33 @@ test("touch devices show touch instructions and thumb-sized buttons without key 
     expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
   }
 });
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 340 }]) {
+  test(`the arena and controls fit a ${viewport.width}x${viewport.height} phone screen`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/game/");
+    await join(page, "Red");
+    await expect(page.locator("#roster")).toBeVisible();
+    // A full room: five players and a watcher
+    await page.evaluate(async () => {
+      const { app } = await import("/js/bundle.js");
+      const { net } = app.getControllerForElementAndIdentifier(document.getElementById("app"), "game");
+      const [me] = net.roster();
+      net.roster = () => Array.from({ length: 6 }, (_, i) => ({ ...me, name: `Player ${i + 1}`, slot: i < 5 ? i : -1, me: i === 0 }));
+    });
+    await expect(page.locator("#roster li")).toHaveCount(6);
+    const inside = async (locator) => {
+      const box = await locator.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      return box;
+    };
+    const arena = await inside(page.locator("#gameCanvas"));
+    expect(Math.max(arena.width / viewport.width, arena.height / viewport.height)).toBeGreaterThan(0.8);
+    await inside(page.getByRole("button", { name: "Restart", exact: true }));
+    await inside(page.getByRole("button", { name: "Copy link" }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  });
+}

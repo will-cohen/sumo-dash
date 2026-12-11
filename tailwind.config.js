@@ -5,7 +5,10 @@ export default {
   content: ["./src/**/*.{html,js}"],
   theme: {
     extend: {
-      screens: { touch: { raw: "(pointer: coarse)" } },
+      screens: {
+        touch: { raw: "(pointer: coarse)" },
+        short: { raw: "(orientation: landscape) and (max-height: 500px)" },
+      },
     },
   },
   plugins: [daisyui],

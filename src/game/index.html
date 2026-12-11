@@ -7,30 +7,30 @@
   <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body class="m-0 p-0 min-h-screen flex flex-col bg-slate-950 text-white">
-  <nav class="navbar min-h-0 px-4 py-2 bg-slate-900">
+  <nav class="short:hidden navbar min-h-0 px-4 py-2 bg-slate-900">
     <a href="/" class="font-black tracking-tight text-lg">Sumo Dash</a>
   </nav>
-  <div id="app" data-controller="game" class="flex-1 w-full flex flex-col items-center justify-center gap-4 px-4 py-4 relative">
-    <div class="relative">
-      <canvas id="gameCanvas" width="800" height="600"></canvas>
-      <aside id="roster" class="hidden mx-auto mt-2 lg:mt-0 lg:absolute lg:top-0 lg:right-full lg:mr-4 w-44 p-3 text-sm bg-slate-900/80 rounded-box">
-        <h2 class="font-bold mb-2">Players</h2>
-        <ul class="flex flex-col gap-1"></ul>
+  <div id="app" data-controller="game" class="flex-1 w-full flex flex-col items-center justify-center gap-4 px-4 py-4 relative short:grid short:grid-cols-[auto_1fr] short:gap-2 short:content-center">
+    <div class="relative short:contents">
+      <canvas id="gameCanvas" class="short:row-span-5" width="800" height="600"></canvas>
+      <aside id="roster" class="hidden mx-auto mt-2 lg:mt-0 lg:absolute short:static short:m-0 short:w-full short:p-2 lg:top-0 lg:right-full lg:mr-4 w-44 p-3 text-sm bg-slate-900/80 rounded-box">
+        <h2 class="font-bold mb-2 short:hidden">Players</h2>
+        <ul class="flex flex-col gap-1 short:grid short:grid-cols-2 short:gap-x-3"></ul>
       </aside>
     </div>
-    <p class="text-sm text-blue-400 text-center">
+    <p class="text-sm short:text-xs text-blue-400 text-center">
       <span class="touch:hidden">Mouse to aim. Hold left click to charge, release to dash. Push the opponent out. R to restart. M to mute.</span>
       <span class="hidden touch:inline">Touch to aim. Hold to charge, lift to dash. Push the opponent out.</span>
     </p>
     <p id="connectionStatus" role="status" aria-live="polite" class="text-sm text-center">Loading…</p>
-    <div class="flex gap-2">
+    <div class="flex gap-2 short:justify-center">
       <button id="restart" class="btn btn-sm touch:btn-md btn-outline btn-info" data-action="game#restart" disabled>Restart<span class="touch:hidden"> (R)</span></button>
       <button id="sound" class="btn btn-sm touch:btn-md btn-outline btn-info" data-action="game#toggleSound">Sound: <span>on</span><span class="touch:hidden"> (M)</span></button>
       <a id="newRoom" href="/game/" class="hidden btn btn-sm touch:btn-md btn-info">New room</a>
     </div>
-    <div id="invite" class="hidden join">
+    <div id="invite" class="hidden join w-full max-w-[27rem]">
       <input readonly aria-label="Invite link" data-action="click->game#copyInvite"
-        class="join-item input input-sm touch:input-md input-bordered w-80 text-center">
+        class="join-item input input-sm touch:input-md input-bordered min-w-0 flex-1 text-center">
       <button class="join-item btn btn-sm touch:btn-md btn-info w-28" data-action="game#copyInvite">Copy link</button>
     </div>
     <dialog id="nameDialog" class="modal">
